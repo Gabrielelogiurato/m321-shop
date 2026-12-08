@@ -1,0 +1,54 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: cart-service
+  data:
+    mongodb:
+      uri: ${SHOP_MONGO_URI:mongodb://localhost:27017/cartdb}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+shop:
+  product-service:
+    # Leer bedeutet: Feign sucht den Service ueber Eureka.
+    # Nur die Tests setzen hier eine feste URL auf einen WireMock-Server.
+    url: ${PRODUCT_SERVICE_URL:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,circuitbreakerevents
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      product-service-cb:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 4
+        minimumNumberOfCalls: 4
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        # Ein 404 heisst "Produkt gibt es nicht" und ist kein Ausfall des Katalogs.
+        ignoreExceptions:
+          - feign.FeignException$NotFound
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

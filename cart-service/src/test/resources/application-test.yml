@@ -1,0 +1,19 @@
+# Nur fuer Tests: ueberschreibt die Hauptkonfiguration, ersetzt sie aber nicht.
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+# Der Kreis soll im Test schon nach zwei fehlgeschlagenen Aufrufen oeffnen,
+# damit der Circuit-Breaker-Test kurz bleibt. ignoreExceptions bleibt aus der
+# Hauptkonfiguration erhalten.
+resilience4j:
+  circuitbreaker:
+    instances:
+      product-service-cb:
+        slidingWindowSize: 2
+        minimumNumberOfCalls: 2
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        automaticTransitionFromOpenToHalfOpenEnabled: false
