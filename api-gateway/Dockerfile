@@ -1,0 +1,9 @@
+# Das JAR wird vorher mit ./mvnw clean package gebaut. So braucht der
+# Image-Bau kein Internet und ist auch offline schnell.
+FROM eclipse-temurin:17-jre
+
+WORKDIR /app
+COPY target/api-gateway-0.0.1-SNAPSHOT.jar app.jar
+
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
