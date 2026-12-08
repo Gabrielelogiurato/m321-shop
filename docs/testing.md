@@ -241,7 +241,23 @@ Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
 ./mvnw clean verify && open product-service/target/site/jacoco/index.html
 ```
 
-> Die Zahlen werden nachgetragen, sobald alle Services umgesetzt sind.
+Stand 08.12.2026, Abdeckung der Instruktionen:
+
+| Service | Abdeckung | Abgedeckt / Total |
+|---|---|---|
+| `api-gateway` | 95 % | 782 / 819 |
+| `cart-service` | 98 % | 479 / 484 |
+| `product-service` | 80 % | 320 / 396 |
+| `eureka-server` | 37 % | 3 / 8 |
+
+Zur Einordnung: Beim `eureka-server` gibt es praktisch keinen eigenen Code,
+die acht Instruktionen sind die `main`-Methode und die Klassendeklaration.
+Die Zahl sagt dort nichts aus. Im `product-service` fehlen vor allem die
+Zweige von `update` und `delete` im Controller sowie der `DemoDataLoader`,
+der im Testprofil abgeschaltet ist.
+
+Die Zahlen fuer `order-service` und `inventory-service` kommen dazu, sobald
+die Services umgesetzt sind.
 
 ## Offene Punkte
 
