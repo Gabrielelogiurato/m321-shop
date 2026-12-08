@@ -38,6 +38,31 @@ eureka:
   instance:
     prefer-ip-address: true
 
+app:
+  jwt:
+    # Kommt aus der Umgebungsvariablen JWT_SECRET. Bleibt sie leer, erzeugt das
+    # Gateway beim Start einen zufaelligen Schluessel und schreibt eine Warnung.
+    # So steht nirgends ein Geheimnis im Quelltext oder im Repository.
+    secret: ${JWT_SECRET:}
+    valid-for: 1h
+    issuer: shop-api-gateway
+
+  # Demo-Benutzer. Gespeichert ist nur der BCrypt-Hash, nie das Passwort.
+  users:
+    - username: anna
+      password-hash: "$2y$10$LdfbYxCxg314yp6fpSqj9OlsQJc/CDf9C0JL2DNUfGWZX8XAT//Jm"
+      roles:
+        - CUSTOMER
+    - username: bruno
+      password-hash: "$2y$10$Yc5kzMIUKG7iFvS3rAQQlufQiluthzL7/ONBVQq2hvta7Kzq8IicK"
+      roles:
+        - CUSTOMER
+    - username: admin
+      password-hash: "$2y$10$mhdEev6bJqHaTSl0cR3wheqHO.M/pMeSDY6zv2LDusWaD21tvqznq"
+      roles:
+        - CUSTOMER
+        - ADMIN
+
 management:
   endpoints:
     web:
