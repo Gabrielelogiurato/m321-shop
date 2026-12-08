@@ -1,0 +1,11 @@
+# Nur fuer Tests: ueberschreibt die Hauptkonfiguration, ersetzt sie aber nicht.
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
