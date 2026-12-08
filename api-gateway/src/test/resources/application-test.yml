@@ -1,0 +1,12 @@
+# Nur fuer Tests: ueberschreibt die Hauptkonfiguration, ersetzt sie aber nicht.
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+app:
+  jwt:
+    # Fester Schluessel im Test, damit Tokens ueber mehrere Aufrufe hinweg gelten.
+    secret: "testgeheimnis-nur-fuer-die-tests-32z"
+    valid-for: 1h
