@@ -1,0 +1,71 @@
+# Aufgabenliste
+
+Modul 321, Aufgabe 12. Stand: Woche 13, 10.12.2026.
+
+Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
+
+## Woche 13: Projekt definieren
+
+| Status | Aufgabe | Wer |
+|---|---|---|
+| [x] | Services gewählt und Aufgaben festgelegt | Gabriele |
+| [x] | Architekturskizze mit Services, Datenbanken, Gateway, Eureka und Kafka-Topic | Gabriele |
+| [x] | Idee und Bestelldurchlauf beschrieben | Gabriele |
+| [x] | Git-Repository angelegt, Ordner `docs/` | Gabriele |
+| [x] | `README.md` mit Autoren und geplantem Aufbau | Gabriele |
+| [x] | Bestelldurchlauf als Testfall (`docs/testing.md`) | Wellington |
+| [x] | Arbeits- und KI-Konzept (`docs/arbeitsweise.md`) | Wellington |
+| [x] | Diese Aufgabenliste | Wellington |
+| [ ] | Lehrperson mit Leserechten einladen | Gabriele |
+| [x] | Wellington als Mitarbeiter einladen | Gabriele |
+
+## Woche 14: Architektur, Datenbanken, Swagger, erste Tests
+
+| Status | Aufgabe | Wer |
+|---|---|---|
+| [ ] | `eureka-server` | Gabriele |
+| [ ] | `api-gateway` mit Routen zu allen vier Services | Gabriele |
+| [ ] | `product-service` mit PostgreSQL | Gabriele |
+| [ ] | `cart-service` mit MongoDB | Gabriele |
+| [ ] | Feign `cart-service` → `product-service` mit Circuit Breaker | Gabriele |
+| [ ] | Datenbanken starten per Docker Compose | Gabriele |
+| [ ] | Ausführliche Begründung der Datenbankwahl | Gabriele |
+| [ ] | Swagger in seinen Services | Gabriele |
+| [ ] | Unit- und Integrationstests seiner Services | Gabriele |
+| [ ] | `order-service` mit PostgreSQL und Swagger | Wellington |
+| [ ] | `inventory-service` mit PostgreSQL und Swagger | Wellington |
+| [ ] | Kafka-Topic `orders.created` zwischen beiden | Wellington |
+| [ ] | Unit- und Integrationstests seiner Services | Wellington |
+| [ ] | Frontend | Wellington |
+
+## Woche 15: Authentisierung und geschützte Endpunkte
+
+| Status | Aufgabe | Wer |
+|---|---|---|
+| [ ] | Anmeldung am Gateway, Token ausstellen und prüfen | Gabriele |
+| [ ] | Security-Konfiguration mit Rollen und Pfadregeln | Gabriele |
+| [ ] | Identität an die Services weitergeben, gefälschte Angaben verwerfen | Gabriele |
+| [ ] | Tests: gültiges, ungültiges, fehlendes und abgelaufenes Token | Gabriele |
+| [ ] | `order-service` liest die Identität aus der Kopfzeile statt aus dem Körper | Wellington |
+| [ ] | Schreibende Endpunkte im Lager nur für die Rolle ADMIN | Wellington |
+| [ ] | Tests für die geschützten Endpunkte seiner Services | Wellington |
+
+## Woche 16: Monitoring und Integration
+
+| Status | Aufgabe | Wer |
+|---|---|---|
+| [ ] | Actuator in allen Services | beide |
+| [ ] | Prometheus | offen |
+| [ ] | Grafana | offen |
+| [ ] | End-to-End-Test für den Bestelldurchlauf | Wellington |
+| [ ] | Alle Tests grün, auch offline geprüft | beide |
+| [ ] | JaCoCo-Abdeckung in `docs/testing.md` nachtragen | beide |
+| [ ] | Startanleitung und Dokumentation final prüfen | beide |
+
+## Abgabe
+
+| Status | Aufgabe | Wer |
+|---|---|---|
+| [ ] | Letzter Push auf `main` bis 05.01.2027, 23:59 | beide |
+| [ ] | Tag `abgabe` gesetzt und gepusht | Gabriele |
+| [ ] | Zugriff der Lehrperson bleibt bis zur definitiven Note bestehen | Gabriele |
