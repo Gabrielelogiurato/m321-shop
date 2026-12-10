@@ -61,6 +61,23 @@ Bei Pair-Programming benutzen wir den Trailer:
 Co-authored-by: Vorname Nachname <mail@example.com>
 ```
 
+### Zwischenfall am 10.12.2026: Repository neu angelegt
+
+Beim Abgleich mit GitHub meldete `git fetch` *Repository not found*, und auch
+`gh api repos/Gabrielelogiurato/m321-shop` antwortete mit 404. Das
+Remote-Repository war nicht mehr vorhanden, obwohl zuvor zweimal erfolgreich
+gepusht worden war.
+
+Alle Commits lagen lokal vollstaendig vor. Das Repository wurde deshalb unter
+demselben Namen neu angelegt und `main`, `feature/gateway-auth` sowie
+`feature/shop-grundgeruest` erneut gepusht. Die Commit-Historie ist dadurch
+unveraendert, die Commit-Hashes sind dieselben.
+
+Wichtig fuer uns beide: Ein vorhandener Klon zeigt nach diesem Vorgang ins
+Leere und muss neu geklont werden. Und: Ein Push ist kein Backup. Dass die
+Arbeit nicht verloren ging, lag allein daran, dass beide lokalen Kopien noch
+existierten.
+
 ## Einsatz von KI-Agenten
 
 Wir arbeiten mit **Claude Code** als Agent im Repository. Der Agent schreibt
