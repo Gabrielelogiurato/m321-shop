@@ -1,0 +1,170 @@
+# Architektur
+
+Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington Dias Santos.
+
+Stand: Woche 13, 10.12.2026.
+
+## Projektdefinition
+
+Wir bauen einen kleinen Online-Shop als Microservices. Eine Kundin meldet sich
+am Gateway an, stöbert im Katalog, legt Produkte in den Warenkorb und
+bestellt. Die Bestellung löst im Hintergrund eine Reservierung im Lager aus.
+
+Der Shop muss nicht fertig sein. Er soll zeigen, wie die Teile
+zusammenspielen: ein Einstiegspunkt nach aussen, mehrere Services mit je
+eigener Datenbank, ein synchroner Aufruf zwischen zwei Services und ein
+asynchroner über Kafka.
+
+Wir haben den Zuschnitt so gewählt, dass jede Person ein in sich
+geschlossenes Stück besitzt und wir uns nicht gegenseitig blockieren. Wer
+welchen Teil übernimmt, steht in [arbeitsweise.md](arbeitsweise.md).
+
+## Services und ihre Aufgaben
+
+| Service | Port | Aufgabe | Wichtigste Endpunkte |
+|---|---|---|---|
+| `eureka-server` | 8761 | Service Discovery: Jeder Service meldet sich hier an, das Gateway findet ihn darüber | — |
+| `api-gateway` | 8080 | Einziger Einstieg von aussen, Routing, später die Anmeldung | `POST /auth/login` |
+| `product-service` | 8081 | Produktkatalog: Namen, Beschreibungen, Preise | `GET /products`, `GET /products/{id}`, `POST`, `PUT`, `DELETE` |
+| `cart-service` | 8082 | Warenkorb: Produkte hinzufügen und entfernen | `GET /carts/{userId}`, `POST /carts/{userId}/items`, `DELETE /carts/{userId}/items/{productId}` |
+| `order-service` | 8083 | Bestellungen anlegen, lesen, Status ändern | `POST /orders`, `GET /orders/{id}`, `PUT /orders/{id}/status` |
+| `inventory-service` | 8084 | Lagerbestand und Reservierungen | `GET /inventory/{productId}`, `PUT /inventory/{productId}` |
+| `frontend` | 3000 | Oberfläche für den ganzen Durchlauf | — |
+
+Das ergibt den Warenkorb-Service plus drei weitere fachliche Services, dazu
+Gateway, Eureka und das Frontend.
+
+## Architekturskizze
+
+```mermaid
+flowchart TB
+    Browser["Frontend<br/>React, Port 3000"]
+    GW["api-gateway<br/>Port 8080"]
+    EUR["eureka-server<br/>Port 8761"]
+
+    PS["product-service<br/>Port 8081"]
+    CS["cart-service<br/>Port 8082"]
+    OS["order-service<br/>Port 8083"]
+    IS["inventory-service<br/>Port 8084"]
+
+    PDB[("product-db<br/>PostgreSQL")]
+    CDB[("cart-db<br/>MongoDB")]
+    ODB[("order-db<br/>PostgreSQL")]
+    IDB[("inventory-db<br/>PostgreSQL")]
+
+    TOPIC{{"Kafka-Topic<br/>orders.created"}}
+
+    Browser -->|REST| GW
+    GW -->|/products/**| PS
+    GW -->|/carts/**| CS
+    GW -->|/orders/**| OS
+    GW -->|/inventory/**| IS
+
+    CS -->|"Feign + Circuit Breaker"| PS
+    OS -->|"Feign + Circuit Breaker"| CS
+
+    OS -->|sendet| TOPIC
+    TOPIC -->|hört zu| IS
+
+    PS --- PDB
+    CS --- CDB
+    OS --- ODB
+    IS --- IDB
+
+    GW -.meldet sich an.-> EUR
+    PS -.meldet sich an.-> EUR
+    CS -.meldet sich an.-> EUR
+    OS -.meldet sich an.-> EUR
+    IS -.meldet sich an.-> EUR
+```
+
+Von aussen erreichbar sind nur das Frontend und das Gateway. Die Services und
+sämtliche Datenbanken bleiben im internen Docker-Netz.
+
+## Bestelldurchlauf
+
+In wenigen Sätzen: Die Kundin meldet sich an und bekommt ein Token. Sie legt
+ein Produkt in den Warenkorb; der `cart-service` holt dafür Name und Preis
+beim `product-service`. Beim Bestellen liest der `order-service` den
+Warenkorb, speichert die Bestellung und meldet sie über Kafka. Der
+`inventory-service` hört auf diese Meldung und reserviert den Bestand. Danach
+ist der Warenkorb leer.
+
+```mermaid
+sequenceDiagram
+    participant F as Frontend
+    participant G as api-gateway
+    participant C as cart-service
+    participant P as product-service
+    participant O as order-service
+    participant K as Kafka orders.created
+    participant I as inventory-service
+
+    F->>G: POST /auth/login
+    G-->>F: Token
+
+    F->>G: POST /carts/anna/items
+    G->>C: weiterleiten
+    C->>P: GET /products/1 (Feign)
+    P-->>C: Name und Preis
+    C-->>F: Warenkorb mit Summe
+
+    F->>G: POST /orders
+    G->>O: weiterleiten
+    O->>C: GET /carts/anna (Feign)
+    C-->>O: Positionen
+    O->>O: Bestellung speichern
+    O->>K: Ereignis senden
+    O->>C: Warenkorb leeren
+    O-->>F: Bestellung mit Status NEU
+
+    K-->>I: Ereignis zustellen
+    I->>I: Bestand reservieren
+```
+
+Den Durchlauf als Testfall, also mit konkreten Eingaben und dem erwarteten
+Ergebnis in jedem Service, beschreibt [testing.md](testing.md). Daraus
+entsteht später der End-to-End-Test.
+
+## Geplante Datenbanken
+
+Jeder Service bekommt seine eigene Datenbank, damit er sein Schema ändern
+kann, ohne die anderen zu brechen.
+
+| Service | Datenbank | Erste Überlegung |
+|---|---|---|
+| `product-service` | PostgreSQL | festes, flaches Schema; Preise brauchen einen exakten Dezimaltyp |
+| `cart-service` | MongoDB | ein Warenkorb ist genau ein Dokument pro Person, es gibt keinen Join über Warenkörbe hinweg |
+| `order-service` | PostgreSQL | eine Bestellung muss mit allen Positionen vollständig oder gar nicht entstehen, das braucht eine Transaktion |
+| `inventory-service` | PostgreSQL | Reservierungen dürfen den Bestand nicht unter null bringen, das ist ein Konsistenzproblem |
+
+Die ausführliche Begründung schreiben wir in Woche 14, wenn die Datenbanken
+tatsächlich stehen.
+
+## Kommunikation zwischen den Services
+
+| Weg | Wo | Warum dort |
+|---|---|---|
+| REST über Feign, synchron | `cart-service` → `product-service`, `order-service` → `cart-service` | Der Aufrufer braucht die Antwort sofort: ohne Preis kann der Warenkorb nicht rechnen |
+| Kafka, asynchron | `order-service` → `inventory-service` | Die Kundin soll nicht warten, bis das Lager reserviert hat. Fällt das Lager kurz aus, bleibt die Meldung im Topic liegen |
+
+Beide synchronen Aufrufe sichern wir mit einem Circuit Breaker und einem
+Fallback ab, damit ein ausgefallener Service nicht den Aufrufer mitreisst.
+
+## Wichtige Entscheide
+
+| Entscheid | Alternative | Warum so |
+|---|---|---|
+| Ein Topic `orders.created` statt mehrerer | je ein Topic pro Empfänger | Ein Ereignis beschreibt, was passiert ist. Wer darauf hört, ist Sache der Empfänger. Kommt später ein Versand-Service dazu, hört er einfach mit. |
+| Nur das Gateway ist von aussen erreichbar | jeder Service mit eigenem Port nach aussen | Ein Ort für Routing und später für die Anmeldung. Die Services müssen sich nicht selbst schützen. |
+| Zwei verschiedene Datenbanktypen | überall PostgreSQL | Der Warenkorb passt wirklich besser als Dokument. Wir wollen die Wahl begründen können und nicht nur eine Technologie kennen. |
+| Eigene Datenbank pro Service | eine gemeinsame Datenbank | Eine gemeinsame Datenbank koppelt die Services über das Schema. Dann kann niemand mehr etwas ändern, ohne alle anderen zu fragen. |
+
+## Offene Punkte
+
+Diese Woche geht es nur um die Definition. Offen und für die nächsten Wochen
+eingeplant:
+
+- Woche 14: Services umsetzen, Datenbanken aufsetzen und die Wahl begründen, Swagger, erste Unit- und Integrationstests
+- Woche 15: Authentisierung am Gateway, geschützte Endpunkte und Tests dafür
+- Woche 16: Monitoring, End-to-End-Test, Startanleitung und Dokumentation final prüfen
