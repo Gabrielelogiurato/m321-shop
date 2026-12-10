@@ -2,7 +2,7 @@
 
 Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington.
 
-Stand: 08.12.2026.
+Stand: 10.12.2026.
 
 ## Grundsatz
 
@@ -59,6 +59,43 @@ Befehl: `./mvnw clean verify`
 | `product-service` | 17 | grün |
 | `cart-service` | 30 | grün |
 | **Total** | **79** | **grün** |
+
+## Ergebnis vom 10.12.2026
+
+Derselbe Befehl `./mvnw clean verify` auf dem Stand `a079c67`, erneut
+ausgefuehrt, um die Zahlen vom 08.12.2026 zu bestaetigen:
+
+| Modul | Tests | Ergebnis | Dauer |
+|---|---|---|---|
+| `eureka-server` | 1 | grün | 7,1 s |
+| `api-gateway` | 31 | grün | 8,0 s |
+| `product-service` | 17 | grün | 44,8 s |
+| `cart-service` | 30 | grün | 1 min 1 s |
+| **Total** | **79** | **BUILD SUCCESS** | 2 min 2 s |
+
+Umgebung: macOS auf Apple Silicon, Java 17 (Temurin 17.0.20), Docker ueber
+Colima 29.5.2.
+
+### Handprobe am laufenden System
+
+Zusaetzlich zu den automatischen Tests am 10.12.2026 mit `curl` gegen das
+gestartete Gateway geprueft:
+
+| Aufruf | Erwartung | Gemessen |
+|---|---|---|
+| `GET /products` ohne Token | 200 | 200 |
+| `GET /carts/anna` ohne Token | 401 | 401 |
+| `GET /carts/anna` mit erfundenem Token | 401 | 401 |
+| `GET /carts/anna` als `anna` | 200 | 200 |
+| `GET /carts/bruno` als `anna` | 403 | 403 |
+| `PUT /inventory/1` als `anna` | 403 | 403 |
+| `PUT /inventory/1` als `admin` | 200 | 200 |
+| `GET /orders` ohne Token | 401 | 401 |
+| `GET /orders` als `anna` | 200 | 200 |
+| `GET /auth/me` als `admin` | Rollen `ADMIN`, `CUSTOMER` | `{"username":"admin","roles":["ADMIN","CUSTOMER"]}` |
+
+Das ist dieselbe Matrix, die `ProtectedRoutesIntegrationTest` automatisch
+prueft — hier aber ueber das echte Gateway im Docker-Netz statt im Testkontext.
 
 ## Abgedeckte Grenz- und Fehlerfaelle
 
@@ -168,6 +205,37 @@ CartControllerIntegrationTest.legtZweiProdukteInDenWarenkorb
 
 Der Fehler wurde danach wieder entfernt, alle 30 Tests sind wieder grün.
 
+### Zweite Gegenprobe am 10.12.2026: die Besitzregel des Warenkorbs
+
+Die erste Gegenprobe traf die Fachlogik. Fuer die Woche der Authentisierung
+brauchte es eine, die die **Sicherheitsregeln** trifft.
+
+**Eingebauter Fehler:** In `CartOwnerAuthorizationManager.check()` wurde
+
+```java
+return new AuthorizationDecision(istAdmin || istEigenerWarenkorb);
+```
+
+durch `return new AuthorizationDecision(true);` ersetzt. Damit darf jeder
+jeden Warenkorb oeffnen, auch ohne Anmeldung.
+
+**Ergebnis:** 3 von 31 Tests im `api-gateway` wurden rot, BUILD FAILURE:
+
+```
+ProtectedRoutesIntegrationTest.fremderWarenkorbIstVerboten
+  expected: 403 FORBIDDEN but was: 200 OK
+ProtectedRoutesIntegrationTest.warenkorbBrauchtToken
+  expected: 401 UNAUTHORIZED but was: 200 OK
+ProtectedRoutesIntegrationTest.warenkorbMitUngueltigemTokenAbgewiesen
+```
+
+Bemerkenswert daran: Die Regel ist eine einzige Zeile, und sie haelt gleich
+drei verschiedene Faelle auseinander — kein Token, ungueltiges Token, fremder
+Warenkorb. Faellt sie weg, faellt alles drei weg.
+
+Der Fehler wurde zurueckgenommen, danach wieder alle 31 Tests gruen,
+BUILD SUCCESS.
+
 ## Mit KI entstandene Teile und ihre Pruefung
 
 Wir arbeiten mit einem KI-Agenten (Claude Code). Entstanden ist damit:
@@ -265,3 +333,6 @@ die Services umgesetzt sind.
 - Unit- und Integrationstests fuer `order-service` und `inventory-service`
 - Test fuer den Kafka-Producer und -Consumer
 - JaCoCo-Zahlen in dieser Datei nachtragen
+
+Die ersten drei Punkte liegen bei Wellington und sind in seinem Teil bereits
+umgesetzt. Sie erscheinen hier erst, wenn sein Pull Request gemerged ist.
