@@ -98,13 +98,13 @@ Befehl: `./mvnw clean verify`. Umgebung: macOS auf Apple Silicon, Java 17
 
 | Modul | Tests | Ergebnis | Dauer |
 |---|---|---|---|
-| `eureka-server` | 1 | grün | 6,3 s |
+| `eureka-server` | 1 | grün | 6,2 s |
 | `api-gateway` | 8 | grün | 5,7 s |
-| `product-service` | 21 | grün | 6,0 s |
+| `product-service` | 21 | grün | 5,9 s |
 | `cart-service` | 31 | grün | 8,0 s |
-| **Total** | **61** | **BUILD SUCCESS** | |
-
-`order-service` und `inventory-service` kommen von Wellington dazu.
+| `order-service` | 48 | grün | 10,6 s |
+| `inventory-service` | 31 | grün | 13,2 s |
+| **Total** | **140** | **BUILD SUCCESS** | |
 
 ### Test zuerst: die roten Läufe
 
@@ -116,6 +116,9 @@ roten Lauf wüssten wir nicht, ob der Test überhaupt etwas prüft.
 |---|---|---|
 | `ProductService` (Preis- und Namensregeln) | 13 Tests: 8 Failures, 5 Errors | 13 grün |
 | `Cart` (Mengen und Summen) | 12 Tests: 2 Failures, 10 Errors | 12 grün |
+| `Order` und `OrderStatus` (Summe, Statuswechsel) | 28 Tests: 1 Failure, 25 Errors | 28 grün |
+| `Stock` (Buchungsregeln des Lagers) | 12 Tests: 4 Failures, 8 Errors | 12 grün |
+| `ReservationService` (Reservierung, Idempotenz) | 8 Tests: 1 Failure, 7 Errors | 8 grün |
 
 Die Errors stammen daher, dass die Methoden im Gerüst bewusst
 `UnsupportedOperationException` geworfen haben. Die Failures sind die Tests,
@@ -143,6 +146,16 @@ die schon vorher an einer Assertion gescheitert sind.
 | Menge 0 fragt den Katalog gar nicht erst | `CartServiceTest.lehntMengeNullAbOhneKatalogaufruf` |
 | Katalog fällt aus: Warenkorb bleibt unverändert | `CartServiceTest.aenderNichtsWennDerKatalogAusfaellt` |
 | Warenkorb kommt nach dem Laden vollständig zurück | `CartControllerIntegrationTest.liestGespeichertenWarenkorb` |
+| Bestellen mit leerem Warenkorb | `OrderServiceTest.lehntLeerenWarenkorbAb` |
+| `cart-service` fällt aus: keine Bestellung, kein Ereignis | `OrderServiceTest.legtKeineBestellungAnWennDerWarenkorbAusfaellt` |
+| Fremde Bestellung lesen | `OrderServiceTest.verweigertFremdeBestellung` |
+| Alle verbotenen Statuswechsel | `OrderStatusTest.verboteneUebergaenge` (11 Fälle) |
+| Aus einem Endstatus führt kein Weg heraus | `OrderStatusTest.ausEinemEndstatusGehtNichtsMehr` |
+| Lagerbestand reicht nicht: nichts wird gebucht | `ReservationServiceTest.reserviertNichtsWennDerBestandNichtReicht` |
+| Dasselbe Produkt mehrfach in einer Bestellung | `ReservationServiceTest.rechnetDasselbeProduktZusammen` |
+| Dieselbe Kafka-Nachricht zweimal | `ReservationServiceTest.verarbeitetDieselbeNachrichtNurEinmal`, `OrderEventListenerIntegrationTest.verarbeitetDieselbeNachrichtNurEinmal` |
+| Genau der ganze Bestand reservierbar, einer mehr nicht | `StockTest.erlaubtGenauDenGanzenBestand`, `lehntZuGrosseMengeAb` |
+| Mehr freigeben als reserviert ist | `StockTest.lehntZuVielFreigebenAb` |
 
 ### Test für den Fallback des Circuit Breakers
 
@@ -177,6 +190,47 @@ Der Warenkorb blieb dabei unverändert bei zwei Positionen und 49.80. Nach
 sich der Kreis selbstständig: Der nächste Aufruf lieferte wieder 200, der
 Warenkorb hatte danach drei Positionen und 69.30.
 
+### Bestelldurchlauf im laufenden System
+
+Am 17.12.2026 wurde der Testfall von Woche 13 mit `curl` gegen den
+gestarteten Stack durchgespielt — alle zwölf Container, echte Datenbanken,
+echtes Kafka. Alle Aufrufe gingen über das Gateway auf Port 8080.
+
+| Schritt | Erwartet | Gemessen |
+|---|---|---|
+| Lagerbestand Produkt 1 vorher | 50 verfügbar, 0 reserviert | 50 / 0, gesamt 50 |
+| Kabel, Menge 2 in den Warenkorb | Summe 25.80 | 25.80 |
+| Bestellung abschicken | Status `NEU`, Betrag 25.80 | Bestellung 1, `NEU`, 25.80 |
+| Warenkorb danach | leer | 0 Positionen, Summe 0.00 |
+| Reservierung über Kafka | `ERFOLGREICH`, Menge 2 | `ERFOLGREICH`, Menge 2 |
+| Lagerbestand nachher | 48 verfügbar, 2 reserviert, gesamt 50 | 48 / 2, gesamt 50 |
+
+Das ist genau der Testfall, den wir in Woche 13 aufgeschrieben haben. In
+Woche 16 wird daraus der automatische End-to-End-Test.
+
+Dazu die Grenzfälle am laufenden System:
+
+| Aufruf | Erwartet | Gemessen |
+|---|---|---|
+| Bestellen mit leerem Warenkorb | 400 | 400 |
+| `anna` liest ihre eigene Bestellung | 200 | 200 |
+| `bruno` liest Annas Bestellung | 403 | 403 |
+| Statuswechsel `NEU` → `BEZAHLT` | 200 | 200 |
+| Statuswechsel `BEZAHLT` → `NEU` | 400 | 400 |
+| 40 Stück bestellen, 30 im Lager | Reservierung `ABGELEHNT`, Bestand unverändert | `ABGELEHNT`, 30 verfügbar, 0 reserviert |
+
+Der letzte Fall ist der wichtigste: Die Bestellung selbst entsteht, nur die
+Reservierung wird abgelehnt. Das ist Absicht — die beiden Services sind über
+Kafka entkoppelt, und der Kunde soll nicht warten, bis das Lager geantwortet
+hat.
+
+**Eine Beobachtung aus dem ersten Versuch:** Unmittelbar nach dem Start
+lieferte `GET /inventory/1` noch 500. Die Services hatten sich zwar bei
+Eureka angemeldet, aber das Gateway kannte sie noch nicht. Rund eine Minute
+später lief derselbe Aufruf. Für den End-to-End-Test in Woche 16 heisst das:
+Er muss am Anfang warten, bis die Anwendung bereit ist, statt sofort
+loszulegen.
+
 ## Gegenprobe mit absichtlichem Fehler
 
 Der Auftrag verlangt, einen Fehler einzubauen und zu prüfen, dass mindestens
@@ -207,6 +261,47 @@ zur HTTP-Antwort durch.
 Der Fehler wurde danach vollständig entfernt und erneut geprüft: 31 Tests
 grün, BUILD SUCCESS. Im Code ist kein Rest davon übrig.
 
+### Zwei weitere Gegenproben im `inventory-service`
+
+**Fehler 1 — ein Stück zu viel.** In `Stock.reserviere()` wurde die Prüfung
+`menge > available` auf `menge > available + 1` verschoben. Damit liesse
+sich genau ein Stück mehr reservieren, als im Lager liegt.
+
+**Ergebnis:** 2 Tests rot.
+
+```
+StockTest.lehntZuGrosseMengeAb
+StockTest.lehntReservierungAusLeeremLagerAb
+```
+
+Das ist der gefährlichere Fehlertyp: Er ist nur um eins daneben und wäre im
+Betrieb erst aufgefallen, wenn ein Produkt fast ausverkauft ist.
+
+**Fehler 2 — Idempotenzprüfung ausgehebelt.** In
+`ReservationService.reserviereFuerBestellung()` wurde
+`if (reservationRepository.existsByOrderId(...))` durch `if (false)` ersetzt.
+Damit würde dieselbe Kafka-Nachricht bei einer erneuten Zustellung ein
+zweites Mal verarbeitet.
+
+**Ergebnis:** 7 von 31 Tests schlugen an, davon zwei als echter fachlicher
+Nachweis:
+
+```
+ReservationServiceTest.verarbeitetDieselbeNachrichtNurEinmal
+OrderEventListenerIntegrationTest.verarbeitetDieselbeNachrichtNurEinmal
+  » ConditionTimeout
+```
+
+Die übrigen fünf sind `UnnecessaryStubbing`-Fehler: Der Mock für
+`existsByOrderId` wird durch den eingebauten Fehler nie mehr aufgerufen. Das
+ist ein Nebeneffekt von Mockitos strikter Prüfung, kein zusätzlicher
+inhaltlicher Beweis — ehrlicherweise gesagt.
+
+Entscheidend ist, dass der Fehler auf **zwei Ebenen** auffällt: im Unit-Test
+mit Mocks und im Integrationstest mit echtem Kafka.
+
+Beide Fehler wurden vollständig entfernt, danach wieder 31 Tests grün.
+
 ## Abdeckungsbericht mit JaCoCo
 
 Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
@@ -221,6 +316,8 @@ Stand 17.12.2026, Abdeckung der Instruktionen:
 | Service | Abdeckung | Abgedeckt / Total |
 |---|---|---|
 | `cart-service` | 99 % | 511 / 516 |
+| `order-service` | 95 % | 641 / 673 |
+| `inventory-service` | 91 % | 663 / 721 |
 | `product-service` | 82 % | 344 / 416 |
 | `api-gateway` | 80 % | 20 / 25 |
 | `eureka-server` | 37 % | 3 / 8 |
@@ -244,7 +341,11 @@ Wir arbeiten mit Claude Code als Agent. Entstanden ist damit in Woche 14:
 | `Cart` (Mengen und Summen) | Test zuerst geschrieben, roter Lauf belegt (12 Tests: 2 Failures, 10 Errors), danach umgesetzt. Zusätzlich Gegenprobe mit absichtlichem Fehler |
 | `ProductCatalog` mit Circuit Breaker | Eigener Fehlerfall-Test mit WireMock plus Gegenprobe im laufenden System mit gestopptem `product-service` |
 | Routing im Gateway | Vier WireMock-Server, einer pro Service; jeder antwortet mit seinem Namen. Landet eine Anfrage beim falschen Server, fällt es auf |
-| Docker Compose und Dockerfiles | Stack gestartet, alle sieben Container oben, Durchstich über das Gateway von Hand geprüft |
+| `Order` und `OrderStatus` | Test zuerst geschrieben, roter Lauf belegt (28 Tests: 1 Failure, 25 Errors), danach umgesetzt |
+| `Stock` und `ReservationService` | Test zuerst geschrieben, rote Läufe belegt (12 bzw. 8 Tests), danach umgesetzt. Zwei Gegenproben mit absichtlichen Fehlern |
+| Kafka-Strecke `order-service` → `inventory-service` | Integrationstest mit EmbeddedKafka auf beiden Seiten, dazu der Durchstich im laufenden System |
+| Frontend | Im laufenden Stack geöffnet und der Bestelldurchlauf von Hand ausgeführt |
+| Docker Compose und Dockerfiles | Stack gestartet, alle zwölf Container oben, Durchstich über das Gateway von Hand geprüft |
 
 Zwei Dinge sind dabei zuerst schiefgegangen, beide erst beim Starten sichtbar:
 
@@ -296,7 +397,12 @@ einen eigenen Befehl.
 
 ## Offene Punkte
 
-- Tests für `order-service` und `inventory-service` (Wellington, Woche 14)
-- Test für den Kafka-Producer und -Consumer (Wellington, Woche 14)
 - Tests für die geschützten Endpunkte (Woche 15)
-- End-to-End-Test für den Bestelldurchlauf (Woche 16)
+- End-to-End-Test für den Bestelldurchlauf (Woche 16). Der Testfall und die
+  Zahlen stehen oben; es fehlt nur noch das Modul `e2e-tests`
+- Ein eigener Test für den Fallback des Circuit Breakers im `order-service`
+  (`CartGateway`). Das Muster ist dasselbe wie in
+  `ProductCatalogCircuitBreakerTest`; der Fall ist bisher nur über Mocks in
+  `OrderServiceTest` abgedeckt
+- `Stock.gibFrei` wird von keinem Ablauf aufgerufen: Eine stornierte
+  Bestellung gibt den reservierten Bestand noch nicht frei

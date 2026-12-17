@@ -16,7 +16,7 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 | [x] | Bestelldurchlauf als Testfall (`docs/testing.md`) | Wellington |
 | [x] | Arbeits- und KI-Konzept (`docs/arbeitsweise.md`) | Wellington |
 | [x] | Diese Aufgabenliste | Wellington |
-| [ ] | Lehrperson mit Leserechten einladen | Gabriele |
+| [x] | Lehrperson hat Leserechte (Repository ist öffentlich) | Gabriele |
 | [x] | Wellington als Mitarbeiter einladen | Gabriele |
 
 ## Woche 14: Architektur, Datenbanken, Swagger, erste Tests
@@ -32,11 +32,11 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 | [x] | Ausführliche Begründung der Datenbankwahl | Gabriele |
 | [x] | Swagger in seinen Services | Gabriele |
 | [x] | Unit- und Integrationstests seiner Services | Gabriele |
-| [ ] | `order-service` mit PostgreSQL und Swagger | Wellington |
-| [ ] | `inventory-service` mit PostgreSQL und Swagger | Wellington |
-| [ ] | Kafka-Topic `orders.created` zwischen beiden | Wellington |
-| [ ] | Unit- und Integrationstests seiner Services | Wellington |
-| [ ] | Frontend | Wellington |
+| [x] | `order-service` mit PostgreSQL und Swagger | Wellington |
+| [x] | `inventory-service` mit PostgreSQL und Swagger | Wellington |
+| [x] | Kafka-Topic `orders.created` zwischen beiden | Wellington |
+| [x] | Unit- und Integrationstests seiner Services | Wellington |
+| [x] | Frontend | Wellington |
 
 ## Woche 15: Authentisierung und geschützte Endpunkte
 
