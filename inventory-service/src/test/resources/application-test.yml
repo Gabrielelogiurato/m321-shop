@@ -1,0 +1,15 @@
+# Nur fuer Tests. Die Datei darf nicht application.yml heissen, sonst
+# verdraengt sie die Hauptkonfiguration vollstaendig vom Classpath.
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  kafka:
+    # EmbeddedKafka veroeffentlicht seine Adresse unter diesem Platzhalter.
+    bootstrap-servers: ${spring.embedded.kafka.brokers}
