@@ -2,7 +2,7 @@
 
 Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington Dias Santos.
 
-Stand: Woche 13, 10.12.2026.
+Stand: Woche 14, 17.12.2026.
 
 ## Projektdefinition
 
@@ -126,20 +126,45 @@ Den Durchlauf als Testfall, also mit konkreten Eingaben und dem erwarteten
 Ergebnis in jedem Service, beschreibt [testing.md](testing.md). Daraus
 entsteht später der End-to-End-Test.
 
-## Geplante Datenbanken
+## Begründung der Datenbankwahl
 
-Jeder Service bekommt seine eigene Datenbank, damit er sein Schema ändern
-kann, ohne die anderen zu brechen.
+Jeder Service hat seine eigene Datenbank. Eine gemeinsame Datenbank würde die
+Services über das Schema koppeln: Niemand könnte mehr eine Tabelle ändern,
+ohne alle anderen zu fragen. Genau das wollen wir mit Microservices vermeiden.
 
-| Service | Datenbank | Erste Überlegung |
+| Service | Datenbank | Warum |
 |---|---|---|
-| `product-service` | PostgreSQL | festes, flaches Schema; Preise brauchen einen exakten Dezimaltyp |
-| `cart-service` | MongoDB | ein Warenkorb ist genau ein Dokument pro Person, es gibt keinen Join über Warenkörbe hinweg |
-| `order-service` | PostgreSQL | eine Bestellung muss mit allen Positionen vollständig oder gar nicht entstehen, das braucht eine Transaktion |
-| `inventory-service` | PostgreSQL | Reservierungen dürfen den Bestand nicht unter null bringen, das ist ein Konsistenzproblem |
+| `product-service` | PostgreSQL | Produkte haben ein festes, flaches Schema und werden über mehrere Felder gesucht und sortiert. Vor allem aber sind Preise Geldbeträge: Dafür braucht es einen exakten Dezimaltyp (`numeric(10,2)`), kein Fliesskomma. Mit `double` ergibt 0.1 + 0.2 nicht 0.3, und bei Geld fällt das irgendwann auf. |
+| `cart-service` | MongoDB | Ein Warenkorb ist genau ein Dokument pro Person: oben die Benutzer-Id, darin die Positionen. Es gibt keine Abfrage über Warenkörbe hinweg und keinen Join. Ein Lesezugriff holt immer den ganzen Warenkorb. Relational wären es zwei Tabellen und ein Join für etwas, das stets als Ganzes gelesen und geschrieben wird. Dazu kommt: Warenkörbe sind kurzlebig und werden nach der Bestellung geleert. |
+| `order-service` | PostgreSQL | Eine Bestellung muss vollständig oder gar nicht entstehen, zusammen mit allen Positionen. Das ist genau der Fall für eine Transaktion. Dazu kommt der Statusverlauf, der später ausgewertet wird. |
+| `inventory-service` | PostgreSQL | Reservierungen dürfen den Bestand nicht unter null bringen. Das ist ein Konsistenzproblem und gehört in eine relationale Datenbank mit Transaktionen. |
 
-Die ausführliche Begründung schreiben wir in Woche 14, wenn die Datenbanken
-tatsächlich stehen.
+### Warum nicht überall dasselbe
+
+Zwei Datenbanktypen bedeuten mehr Aufwand. Wir halten das trotzdem für
+richtig, weil der Warenkorb wirklich anders aussieht als die übrigen Daten:
+Er wird nur als Ganzes gelesen, nur von einer Person benutzt und nach der
+Bestellung weggeworfen. Für genau diesen Zugriff ist ein Dokument die
+einfachere Lösung.
+
+Umgekehrt wäre MongoDB für Bestellungen und Lagerbestand die schlechtere
+Wahl: Dort geht es um Beträge und Mengen, die zusammen stimmen müssen, und
+dafür sind Transaktionen da.
+
+### Wie die Datenbanken laufen
+
+Alle Datenbanken starten als eigene Container über `docker compose`. Ihre
+Ports sind nach aussen **nicht** veröffentlicht — erreichbar sind sie nur im
+internen Docker-Netz.
+
+Passwörter stehen nicht im Repository. `docker-compose.yml` liest sie aus der
+Datei `.env`, die in `.gitignore` steht. Als Vorlage dient `.env.example` mit
+Beispielwerten. Fehlt die Variable, bricht Compose mit einer klaren Meldung
+ab, statt still ein Standardpasswort zu nehmen.
+
+In den Tests laufen dieselben Datenbankversionen über Testcontainers, nicht
+H2. H2 verhält sich bei Datentypen und Fehlermeldungen anders; ein Test gegen
+H2 kann grün sein, während dieselbe Abfrage gegen die echte Datenbank bricht.
 
 ## Kommunikation zwischen den Services
 

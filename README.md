@@ -4,48 +4,40 @@ Modul 321, Aufgabe 12: Praktische Umsetzungsarbeit Shop.
 
 **Autoren:** Gabriele Logiurato, Wellington Dias Santos
 
-Ein kleiner Online-Shop, aufgeteilt in mehrere Services. Eine Kundin meldet
-sich am Gateway an, stöbert im Katalog, legt Produkte in den Warenkorb und
-bestellt. Die Bestellung löst über Kafka eine Reservierung im Lager aus.
+Ein kleiner Online-Shop, aufgeteilt in mehrere Services. Eine Kundin stöbert
+im Katalog, legt Produkte in den Warenkorb und bestellt. Die Bestellung löst
+über Kafka eine Reservierung im Lager aus.
 
 ## Stand
 
-Das Projekt ist in Woche 13: Die Idee, die Services, die Architekturskizze
-und der Bestelldurchlauf stehen. Die Umsetzung beginnt in Woche 14.
+Woche 14: Die Architektur steht, die Datenbanken laufen, Swagger ist da, und
+jeder Service hat Unit- und Integrationstests.
 
-| Woche | Was dazukommt |
-|---|---|
-| 13 (jetzt) | Projektdefinition, Architekturskizze, Bestelldurchlauf als Testfall, Arbeitsweise |
-| 14 | Services, Datenbanken, Swagger, erste Unit- und Integrationstests |
-| 15 | Authentisierung am Gateway, geschützte Endpunkte |
-| 16 | Monitoring, End-to-End-Test, alles grün |
+| Woche | Was dazukommt | Stand |
+|---|---|---|
+| 13 | Projektdefinition, Architekturskizze, Bestelldurchlauf als Testfall | fertig |
+| 14 | Services, Datenbanken, Swagger, erste Tests | fertig |
+| 15 | Authentisierung am Gateway, geschützte Endpunkte | offen |
+| 16 | Monitoring, End-to-End-Test, alles grün | offen |
 
-## Geplanter Aufbau
+## Aufbau
 
 | Modul | Port | Aufgabe | Datenbank |
 |---|---|---|---|
 | `eureka-server` | 8761 | Service Discovery | — |
-| `api-gateway` | 8080 | Einstiegspunkt und Routing | — |
+| `api-gateway` | 8080 | Einstiegspunkt, Routing | — |
 | `product-service` | 8081 | Produktkatalog | PostgreSQL |
-| `cart-service` | 8082 | Warenkorb | MongoDB |
-| `order-service` | 8083 | Bestellungen | PostgreSQL |
-| `inventory-service` | 8084 | Lagerbestand | PostgreSQL |
+| `cart-service` | 8082 | Warenkorb, Feign zum Katalog mit Circuit Breaker | MongoDB |
+| `order-service` | 8083 | Bestellungen, Kafka-Producer | PostgreSQL |
+| `inventory-service` | 8084 | Lagerbestand, Kafka-Consumer | PostgreSQL |
 | `frontend` | 3000 | Oberfläche | — |
 
-## Dokumentation
-
-Die gesamte Dokumentation liegt als Markdown im Repository.
-
-| Datei | Inhalt |
-|---|---|
-| [docs/architektur.md](docs/architektur.md) | Projektdefinition, Services, Architekturskizze, geplante Datenbanken, Entscheide |
-| [docs/testing.md](docs/testing.md) | Teststrategie und der Bestelldurchlauf als Testfall |
-| [docs/arbeitsweise.md](docs/arbeitsweise.md) | Aufgabenverteilung, Git-Workflow, Einsatz von KI-Agenten |
-| [docs/aufgaben.md](docs/aufgaben.md) | Offene und erledigte Aufgaben mit Zuständigkeit |
+Die Begründung der Architektur und der Datenbankwahl steht in
+[docs/architektur.md](docs/architektur.md).
 
 ## Voraussetzungen
 
-- Java 17 (für Spring Boot 3.5 nötig; ein neueres JDK als Standard kann Probleme machen)
+- Java 17. Für Spring Boot 3.5 nötig; ein neueres JDK als Standard kann Probleme machen.
 - Docker mit laufendem Daemon
 - Kein Maven nötig, das Projekt bringt den Wrapper `./mvnw` mit
 
@@ -53,14 +45,80 @@ Die gesamte Dokumentation liegt als Markdown im Repository.
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 ```
 
-## Starten
-
-Noch gibt es nichts zu starten — die Services entstehen ab Woche 14. Dann
-steht hier die Startanleitung mit `docker compose up` und den Befehlen für
-alle Tests und den End-to-End-Test.
-
-Das Projektgerüst lässt sich schon jetzt prüfen:
+Wer **Colima** statt Docker Desktop benutzt, braucht für die Integrationstests
+zusätzlich:
 
 ```bash
-./mvnw validate
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock" && export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
+
+## Starten
+
+Einmalig die Datei mit den Passwörtern anlegen:
+
+```bash
+cp .env.example .env
+```
+
+Danach die JARs bauen und den Stack starten:
+
+```bash
+./mvnw clean package -DskipTests
+docker compose up --build
+```
+
+Die JARs werden zuerst lokal gebaut, die Dockerfiles kopieren sie nur noch
+hinein. So braucht der Image-Bau kein Internet und ist auch offline schnell.
+
+Wer Docker ohne das Compose-Plugin benutzt, schreibt statt `docker compose`
+überall `docker-compose`. Die Befehle sind sonst identisch.
+
+Nach rund einer Minute sind alle Services bei Eureka angemeldet.
+
+| Adresse | Was |
+|---|---|
+| <http://localhost:8080> | API-Gateway, einziger Einstieg von aussen |
+| <http://localhost:8761> | Eureka-Oberfläche: welche Services laufen |
+| <http://localhost:8080/swagger-ui.html> | Swagger des Gateways |
+
+Die Services und alle Datenbanken sind bewusst **nicht** nach aussen
+veröffentlicht. Sie sind nur im internen Docker-Netz erreichbar.
+
+Stoppen:
+
+```bash
+docker compose down
+```
+
+Mit `docker compose down -v` werden zusätzlich die Datenbank-Volumes gelöscht.
+
+## Tests
+
+Alle Tests aller Services mit einem Befehl:
+
+```bash
+./mvnw clean verify
+```
+
+Nur ein Service:
+
+```bash
+./mvnw -pl cart-service verify
+```
+
+Docker muss laufen, weil die Integrationstests echte Datenbanken in
+Containern starten.
+
+Der Abdeckungsbericht entsteht bei jedem `verify` und liegt pro Service unter
+`<service>/target/site/jacoco/index.html`.
+
+Der End-to-End-Test gegen die laufende Anwendung kommt in Woche 16 dazu.
+
+## Dokumentation
+
+| Datei | Inhalt |
+|---|---|
+| [docs/architektur.md](docs/architektur.md) | Projektdefinition, Services, Architekturskizze, Begründung der Datenbankwahl |
+| [docs/testing.md](docs/testing.md) | Teststrategie, Bestelldurchlauf als Testfall, Testergebnisse, Abdeckung |
+| [docs/arbeitsweise.md](docs/arbeitsweise.md) | Aufgabenverteilung, Git-Workflow, Einsatz von KI-Agenten |
+| [docs/aufgaben.md](docs/aufgaben.md) | Offene und erledigte Aufgaben mit Zuständigkeit |
