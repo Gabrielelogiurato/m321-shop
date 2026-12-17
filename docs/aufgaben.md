@@ -1,6 +1,6 @@
 # Aufgabenliste
 
-Modul 321, Aufgabe 12. Stand: Woche 13, 10.12.2026.
+Modul 321, Aufgabe 12. Stand: Woche 14, 17.12.2026.
 
 Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 
@@ -23,15 +23,15 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 
 | Status | Aufgabe | Wer |
 |---|---|---|
-| [ ] | `eureka-server` | Gabriele |
-| [ ] | `api-gateway` mit Routen zu allen vier Services | Gabriele |
-| [ ] | `product-service` mit PostgreSQL | Gabriele |
-| [ ] | `cart-service` mit MongoDB | Gabriele |
-| [ ] | Feign `cart-service` → `product-service` mit Circuit Breaker | Gabriele |
-| [ ] | Datenbanken starten per Docker Compose | Gabriele |
-| [ ] | Ausführliche Begründung der Datenbankwahl | Gabriele |
-| [ ] | Swagger in seinen Services | Gabriele |
-| [ ] | Unit- und Integrationstests seiner Services | Gabriele |
+| [x] | `eureka-server` | Gabriele |
+| [x] | `api-gateway` mit Routen zu allen vier Services | Gabriele |
+| [x] | `product-service` mit PostgreSQL | Gabriele |
+| [x] | `cart-service` mit MongoDB | Gabriele |
+| [x] | Feign `cart-service` → `product-service` mit Circuit Breaker | Gabriele |
+| [x] | Datenbanken starten per Docker Compose | Gabriele |
+| [x] | Ausführliche Begründung der Datenbankwahl | Gabriele |
+| [x] | Swagger in seinen Services | Gabriele |
+| [x] | Unit- und Integrationstests seiner Services | Gabriele |
 | [ ] | `order-service` mit PostgreSQL und Swagger | Wellington |
 | [ ] | `inventory-service` mit PostgreSQL und Swagger | Wellington |
 | [ ] | Kafka-Topic `orders.created` zwischen beiden | Wellington |

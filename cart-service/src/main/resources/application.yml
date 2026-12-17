@@ -1,0 +1,45 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: cart-service
+  data:
+    mongodb:
+      uri: ${CART_DB_URI:mongodb://localhost:27017/cartdb}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      product-service-cb:
+        # Betrachtet werden die letzten 4 Aufrufe. Klein gewaehlt, damit
+        # sich das Verhalten in einer Vorfuehrung überhaupt zeigen laesst.
+        slidingWindowSize: 4
+        minimumNumberOfCalls: 4
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        permittedNumberOfCallsInHalfOpenState: 2
+        # Ein unbekanntes Produkt ist eine gueltige Antwort, kein Ausfall.
+        # Ohne diese Zeile wuerden ein paar Tippfehler in Produkt-Ids den
+        # Kreis oeffnen und den ganzen Katalog lahmlegen.
+        ignoreExceptions:
+          - ch.clip.shop.cart.ProductNotFoundException
+
+feign:
+  client:
+    config:
+      default:
+        connectTimeout: 2000
+        readTimeout: 2000
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,23 @@
+server:
+  port: 8761
+
+spring:
+  application:
+    name: eureka-server
+
+eureka:
+  client:
+    # Der Server ist selbst kein Client: Er meldet sich nicht bei sich
+    # selbst an und holt auch keine fremde Registry.
+    register-with-eureka: false
+    fetch-registry: false
+  server:
+    # Der Selbstschutz nimmt an, dass das Netz kaputt ist, wenn viele
+    # Services gleichzeitig verschwinden, und behaelt sie dann in der Liste.
+    # Lokal ist das stoerend: Ein gestoppter Container soll sofort weg sein.
+    enable-self-preservation: false
+
+logging:
+  level:
+    com.netflix.eureka: WARN
+    com.netflix.discovery: WARN
