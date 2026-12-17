@@ -7,7 +7,10 @@ spring:
   datasource:
     url: ${PRODUCT_DB_URL:jdbc:postgresql://localhost:5432/productdb}
     username: ${PRODUCT_DB_USER:product}
-    password: ${PRODUCT_DB_PASSWORD:product}
+    # Bewusst ohne Standardwert: Fehlt die Variable, bricht der Start mit
+    # einer klaren Meldung ab. Ein eingebautes Passwort im Repository waere
+    # genau das, was der Auftrag verbietet.
+    password: ${PRODUCT_DB_PASSWORD}
   jpa:
     hibernate:
       # Fuer die Schularbeit legt Hibernate das Schema selbst an. In einem
