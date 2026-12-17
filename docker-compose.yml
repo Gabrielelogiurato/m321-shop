@@ -1,0 +1,122 @@
+# Startet den Shop lokal. Vorher die JARs bauen:
+#   ./mvnw clean package -DskipTests
+#   docker compose up --build
+#
+# Nach aussen veröffentlicht sind nur Gateway und Eureka. Alle Services und
+# alle Datenbanken bleiben im internen Netz: Nur deshalb dürfen die Services
+# einander vertrauen.
+#
+# order-service, inventory-service und das Frontend kommen von Wellington dazu.
+
+services:
+
+  eureka-server:
+    build: ./eureka-server
+    container_name: shop-eureka
+    ports:
+      - "8761:8761"
+    healthcheck:
+      # Das JRE-Image bringt weder curl noch wget mit. Bash kann aber
+      # selbst eine TCP-Verbindung aufbauen; das genügt als Lebenszeichen.
+      test:
+        - CMD-SHELL
+        - timeout 2 bash -c '</dev/tcp/localhost/8761' || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # Gemeinsame Infrastruktur. Gebraucht wird Kafka ab Woche 14 von
+  # order-service und inventory-service.
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: shop-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Ohne Hostnamen, nicht 0.0.0.0: Kafka lehnt 0.0.0.0 als
+      # angekündigte Adresse ab, weil andere sie nicht erreichen könnten.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  product-db:
+    image: postgres:16-alpine
+    container_name: shop-product-db
+    environment:
+      POSTGRES_DB: productdb
+      POSTGRES_USER: product
+      # Kommt aus der .env-Datei, siehe .env.example. Steht nie im Repository.
+      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD:?PRODUCT_DB_PASSWORD fehlt - siehe .env.example}
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U product -d productdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  cart-db:
+    image: mongo:7
+    container_name: shop-cart-db
+    volumes:
+      - cart-db-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.runCommand({ping:1}).ok' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: shop-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
+  product-service:
+    build: ./product-service
+    container_name: shop-product-service
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+      PRODUCT_DB_URL: jdbc:postgresql://product-db:5432/productdb
+      PRODUCT_DB_USER: product
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?PRODUCT_DB_PASSWORD fehlt - siehe .env.example}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      product-db:
+        condition: service_healthy
+
+  cart-service:
+    build: ./cart-service
+    container_name: shop-cart-service
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+      CART_DB_URI: mongodb://cart-db:27017/cartdb
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      cart-db:
+        condition: service_healthy
+
+volumes:
+  product-db-data:
+  cart-db-data:
