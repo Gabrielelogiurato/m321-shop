@@ -25,7 +25,8 @@
         <module>api-gateway</module>
         <module>product-service</module>
         <module>cart-service</module>
-        <!-- order-service und inventory-service kommen von Wellington dazu -->
+        <module>order-service</module>
+        <module>inventory-service</module>
     </modules>
 
     <properties>

@@ -1,0 +1,41 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:5434/inventorydb}
+    username: ${INVENTORY_DB_USER:inventory}
+    # Bewusst ohne Standardwert: Fehlt die Variable, bricht der Start mit
+    # einer klaren Meldung ab. Ein eingebautes Passwort im Repository waere
+    # genau das, was der Auftrag verbietet.
+    password: ${INVENTORY_DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      group-id: inventory-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        # Der order-service schickt seine eigene Klasse mit. Wir mappen sie
+        # auf unsere Kopie, statt dem Absender blind zu vertrauen.
+        spring.json.trusted.packages: "ch.clip.shop.*"
+        spring.json.value.default.type: ch.clip.shop.inventory.OrderCreatedEvent
+        spring.json.use.type.headers: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
