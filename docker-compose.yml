@@ -116,6 +116,10 @@ services:
       - "8080:8080"
     environment:
       EUREKA_URL: http://eureka-server:8761/eureka
+      # Signaturschlüssel für die Tokens. Ohne ihn erzeugt das Gateway beim
+      # Start einen zufälligen — dann gelten alle Tokens nach einem Neustart
+      # nicht mehr. Kommt aus .env, siehe .env.example.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET fehlt - siehe .env.example}
     depends_on:
       eureka-server:
         condition: service_healthy
