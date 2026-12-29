@@ -2,7 +2,7 @@
 
 Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington Dias Santos.
 
-Stand: Woche 14, 17.12.2026.
+Stand: Woche 15, 29.12.2026.
 
 ## Projektdefinition
 
@@ -176,6 +176,93 @@ H2 kann grün sein, während dieselbe Abfrage gegen die echte Datenbank bricht.
 Beide synchronen Aufrufe sichern wir mit einem Circuit Breaker und einem
 Fallback ab, damit ein ausgefallener Service nicht den Aufrufer mitreisst.
 
+## Authentisierung am Gateway
+
+Die Anmeldung läuft vollständig am Gateway. Die Services dahinter prüfen
+**kein** Token.
+
+### Ablauf
+
+1. `POST /auth/login` mit Benutzername und Passwort.
+2. Spring Security prüft das Passwort gegen den hinterlegten BCrypt-Hash.
+3. `JwtService` stellt ein mit HS256 signiertes Token aus. Darin stehen
+   Benutzername (`sub`), Rollen (`roles`), Aussteller (`iss`) und Ablaufzeit
+   (`exp`, eine Stunde).
+4. Bei jedem weiteren Aufruf liest `JwtAuthenticationFilter` die Kopfzeile
+   `Authorization: Bearer ...` und prüft Signatur, Aussteller und Ablauf.
+5. `SecurityConfig` entscheidet anhand von Pfad, Methode und Rolle.
+6. Die Anfrage wird mit `TrustedUserHeadersRequest` umhüllt und mit den
+   Kopfzeilen `X-User-Id` und `X-User-Roles` weitergereicht.
+
+```mermaid
+sequenceDiagram
+    participant F as Frontend
+    participant G as api-gateway
+    participant S as order-service
+
+    F->>G: POST /auth/login (anna, Passwort)
+    G->>G: BCrypt-Hash vergleichen
+    G-->>F: Token (HS256, 1 h gültig)
+
+    F->>G: POST /orders mit Bearer-Token
+    G->>G: Signatur, Aussteller, Ablauf prüfen
+    G->>G: X-User-Id auf "anna" setzen
+    G->>S: POST /orders mit X-User-Id: anna
+    S-->>F: Bestellung von anna
+```
+
+### Berechtigungen
+
+| Pfad | Regel |
+|---|---|
+| `POST /auth/login` | offen |
+| `GET /products`, `GET /products/{id}` | offen — im Katalog darf man ohne Anmeldung stöbern |
+| `POST`, `PUT`, `DELETE` auf `/products/**` | Rolle `ADMIN` |
+| `/carts/{userId}/**` | angemeldet **und** `{userId}` ist der eigene Name, oder Rolle `ADMIN` |
+| `PUT /inventory/**` | Rolle `ADMIN` |
+| alles Übrige, etwa `/orders/**` und `/auth/me` | angemeldet |
+
+Die letzte Regel ist `anyRequest().authenticated()`, nicht `permitAll()`.
+Was niemand ausdrücklich öffnet, bleibt geschlossen — ein vergessener neuer
+Endpunkt ist dann zu streng, nicht zu offen.
+
+### Warum eine eigene Regel für den Warenkorb
+
+Eine Rollenprüfung genügt beim Warenkorb nicht: Anna und Bruno haben dieselbe
+Rolle `CUSTOMER`. Entscheidend ist, ob der Name im Pfad zum Namen im Token
+passt. Das macht `CartOwnerAuthorizationManager`. Ohne diese Regel könnte
+jede angemeldete Person mit `GET /carts/bruno` einen fremden Warenkorb lesen.
+
+### Sicherheitsüberlegungen
+
+- **Keine Passwörter im Code.** In der Konfiguration stehen nur
+  BCrypt-Hashes. Aus einem Hash lässt sich das Passwort nicht
+  zurückrechnen. Der Signaturschlüssel kommt aus `JWT_SECRET`; ohne ihn
+  erzeugt das Gateway beim Start einen zufälligen und schreibt eine Warnung.
+  So gibt es keinen eingebauten Standardschlüssel — wichtig, weil dieses
+  Repository öffentlich ist.
+- **Gefälschte Kopfzeilen werden verworfen.** `TrustedUserHeadersRequest`
+  bestimmt `X-User-Id` und `X-User-Roles` allein: Bei gültigem Token werden
+  sie gesetzt, ohne Token entfernt. Was ein Client mitschickt, kommt nie beim
+  Service an.
+- **Die Services sind nicht von aussen erreichbar.** In `docker-compose.yml`
+  veröffentlichen nur Gateway, Eureka und Frontend einen Port. Nur deshalb
+  dürfen die Services der Kopfzeile überhaupt vertrauen.
+- **Gleiche Fehlermeldung für falschen Benutzer und falsches Passwort.** So
+  lässt sich nicht herausfinden, welche Benutzernamen existieren.
+- **401 und 403 werden unterschieden.** 401 heisst «nicht angemeldet», 403
+  heisst «angemeldet, aber nicht berechtigt».
+- **Zustandslos, kein Cookie.** Deshalb ist CSRF-Schutz nicht nötig und
+  abgeschaltet: Er schützt gegen Angriffe, die ein Cookie ausnutzen, und ohne
+  Cookie gibt es nichts auszunutzen.
+- **Tokens laufen ab.** Nach einer Stunde ist Schluss; ein gestohlenes Token
+  ist nur begrenzt brauchbar.
+
+**Was bewusst offen bleibt:** Innerhalb des Docker-Netzes ist der Verkehr
+unverschlüsselt. In einem echten Shop kämen TLS zwischen den Services dazu
+und ein Zahlungsdienstleister, der Kartendaten nie bis zu unseren Services
+durchlässt. Für diese Schularbeit endet die Sicherheitsgrenze am Gateway.
+
 ## Wichtige Entscheide
 
 | Entscheid | Alternative | Warum so |
@@ -184,6 +271,8 @@ Fallback ab, damit ein ausgefallener Service nicht den Aufrufer mitreisst.
 | Nur das Gateway ist von aussen erreichbar | jeder Service mit eigenem Port nach aussen | Ein Ort für Routing und später für die Anmeldung. Die Services müssen sich nicht selbst schützen. |
 | Zwei verschiedene Datenbanktypen | überall PostgreSQL | Der Warenkorb passt wirklich besser als Dokument. Wir wollen die Wahl begründen können und nicht nur eine Technologie kennen. |
 | Eigene Datenbank pro Service | eine gemeinsame Datenbank | Eine gemeinsame Datenbank koppelt die Services über das Schema. Dann kann niemand mehr etwas ändern, ohne alle anderen zu fragen. |
+| JWT, vom Gateway selbst ausgestellt | Keycloak oder ein anderer Identity Provider | Keycloak wäre realistischer, braucht aber einen weiteren Container und viel Konfiguration. Ein selbst ausgestelltes Token ist in wenigen Klassen vollständig nachvollziehbar und läuft ohne Internet — wichtig für das Code-Gespräch. |
+| Prüfung nur am Gateway | jeder Service prüft selbst | Weniger doppelter Code und ein Ort, an dem die Regeln stehen. Bedingung dafür ist, dass die Services nicht von aussen erreichbar sind. |
 
 ## Offene Punkte
 
@@ -191,5 +280,6 @@ Diese Woche geht es nur um die Definition. Offen und für die nächsten Wochen
 eingeplant:
 
 - Woche 14: Services umsetzen, Datenbanken aufsetzen und die Wahl begründen, Swagger, erste Unit- und Integrationstests
-- Woche 15: Authentisierung am Gateway, geschützte Endpunkte und Tests dafür
-- Woche 16: Monitoring, End-to-End-Test, Startanleitung und Dokumentation final prüfen
+- Woche 16: Monitoring mit Actuator, Prometheus und Grafana
+- Woche 16: End-to-End-Test für den Bestelldurchlauf
+- Woche 16: Startanleitung und Dokumentation final prüfen
