@@ -10,14 +10,14 @@ im Katalog, legt Produkte in den Warenkorb und bestellt. Die Bestellung löst
 
 ## Stand
 
-Woche 14: Die Architektur steht, die Datenbanken laufen, Swagger ist da, und
-jeder Service hat Unit- und Integrationstests.
+Woche 15: Die Architektur steht, die Datenbanken laufen, Swagger ist da,
+jeder Service hat Tests, und das Gateway prüft die Anmeldung.
 
 | Woche | Was dazukommt | Stand |
 |---|---|---|
 | 13 | Projektdefinition, Architekturskizze, Bestelldurchlauf als Testfall | fertig |
 | 14 | Services, Datenbanken, Swagger, erste Tests | fertig |
-| 15 | Authentisierung am Gateway, geschützte Endpunkte | offen |
+| 15 | Authentisierung am Gateway, geschützte Endpunkte | fertig |
 | 16 | Monitoring, End-to-End-Test, alles grün | offen |
 
 ## Aufbau
@@ -83,6 +83,39 @@ Nach rund einer Minute sind alle Services bei Eureka angemeldet.
 
 Die Services und alle Datenbanken sind bewusst **nicht** nach aussen
 veröffentlicht. Sie sind nur im internen Docker-Netz erreichbar.
+
+## Anmelden
+
+Seit Woche 15 braucht fast alles ein Token. Offen sind nur die Anmeldung
+selbst und das Lesen des Katalogs.
+
+```bash
+curl -X POST http://localhost:8080/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"anna","password":"anna123"}'
+```
+
+Das Token gehört in jede weitere Anfrage:
+
+```bash
+curl http://localhost:8080/carts/anna -H "Authorization: Bearer <token>"
+```
+
+**Demo-Zugangsdaten.** Sie gelten nur für die lokale Vorführung; in der
+Konfiguration stehen ausschliesslich BCrypt-Hashes, nie die Passwörter.
+
+| Benutzer | Passwort | Rollen |
+|---|---|---|
+| `anna` | `anna123` | `CUSTOMER` |
+| `bruno` | `bruno123` | `CUSTOMER` |
+| `admin` | `admin123` | `CUSTOMER`, `ADMIN` |
+
+Wer was darf, steht in [docs/architektur.md](docs/architektur.md) unter
+«Berechtigungen».
+
+**Zum Signaturschlüssel:** `JWT_SECRET` in der `.env` ist Pflicht. Fehlt die
+Variable, startet der Stack nicht — das ist Absicht, damit kein eingebautes
+Geheimnis im Repository landet.
 
 Stoppen:
 

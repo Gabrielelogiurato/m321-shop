@@ -32,6 +32,11 @@ import org.springframework.test.context.DynamicPropertySource;
  *
  * <p>Eureka ist im Test abgeschaltet. Die Namen aus {@code lb://} löst
  * stattdessen der einfache Discovery-Client aus der Konfiguration auf.</p>
+ *
+ * <p>Seit Woche 15 sind die meisten Pfade geschützt. Dieser Test meldet sich
+ * deshalb an, bevor er sie aufruft — geprüft wird hier weiterhin nur das
+ * Routing, nicht die Zugriffsregeln. Die stehen in
+ * {@link ProtectedRoutesIntegrationTest}.</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -94,13 +99,34 @@ class RoutingIntegrationTest {
     }
 
     private ResponseEntity<String> ueberDasGateway(String pfad) {
-        return restTemplate.getForEntity("http://localhost:" + port + pfad, String.class);
+        return ueberDasGateway(pfad, token());
+    }
+
+    private ResponseEntity<String> ueberDasGateway(String pfad, String token) {
+        HttpHeaders kopfzeilen = new HttpHeaders();
+        if (token != null) {
+            kopfzeilen.set("Authorization", "Bearer " + token);
+        }
+        return restTemplate.exchange("http://localhost:" + port + pfad, HttpMethod.GET,
+                new HttpEntity<>(kopfzeilen), String.class);
+    }
+
+    /** Meldet sich als anna an. Für die geschützten Pfade nötig. */
+    private String token() {
+        HttpHeaders kopfzeilen = new HttpHeaders();
+        kopfzeilen.setContentType(MediaType.APPLICATION_JSON);
+        return restTemplate.exchange("http://localhost:" + port + "/auth/login",
+                HttpMethod.POST,
+                new HttpEntity<>("{\"username\":\"anna\",\"password\":\"anna123\"}",
+                        kopfzeilen),
+                LoginResponse.class).getBody().token();
     }
 
     @Test
     @DisplayName("/products landet beim product-service")
     void leitetProdukteWeiter() {
-        ResponseEntity<String> antwort = ueberDasGateway("/products");
+        // Der Katalog ist offen, hier braucht es kein Token.
+        ResponseEntity<String> antwort = ueberDasGateway("/products", null);
 
         assertThat(antwort.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(antwort.getBody()).contains("product-service");
@@ -143,10 +169,15 @@ class RoutingIntegrationTest {
     }
 
     @Test
-    @DisplayName("Ein Pfad ohne passende Route liefert 404")
-    void unbekannterPfadLiefert404() {
+    @DisplayName("Ein unbekannter Pfad liefert angemeldet 404, ohne Anmeldung 401")
+    void unbekannterPfad() {
         assertThat(ueberDasGateway("/gibtesnicht").getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
+
+        // Ohne Token kommt 401 statt 404. Das ist Absicht: So lässt sich von
+        // aussen nicht herausfinden, welche Pfade es überhaupt gibt.
+        assertThat(ueberDasGateway("/gibtesnicht", null).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -155,7 +186,7 @@ class RoutingIntegrationTest {
         PRODUCT.stubFor(WireMock.get(WireMock.urlEqualTo("/products/999"))
                 .willReturn(WireMock.aResponse().withStatus(404)));
 
-        assertThat(ueberDasGateway("/products/999").getStatusCode())
+        assertThat(ueberDasGateway("/products/999", null).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
@@ -167,6 +198,7 @@ class RoutingIntegrationTest {
 
         HttpHeaders kopfzeilen = new HttpHeaders();
         kopfzeilen.setContentType(MediaType.APPLICATION_JSON);
+        kopfzeilen.set("Authorization", "Bearer " + token());
         ResponseEntity<String> antwort = restTemplate.exchange(
                 "http://localhost:" + port + "/carts/anna/items",
                 HttpMethod.POST,

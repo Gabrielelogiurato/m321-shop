@@ -5,3 +5,11 @@ eureka:
     enabled: false
     register-with-eureka: false
     fetch-registry: false
+
+app:
+  jwt:
+    # Fester Schluessel im Test, damit die Tests selbst gueltige und
+    # abgelaufene Tokens bauen koennen. Im Betrieb kommt er aus JWT_SECRET.
+    secret: "test-schluessel-nur-fuer-tests-mindestens-32-zeichen-lang"
+    valid-for: 1h
+    issuer: shop-api-gateway

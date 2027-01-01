@@ -40,6 +40,35 @@ eureka:
   instance:
     prefer-ip-address: true
 
+app:
+  jwt:
+    # Kommt aus der Umgebungsvariablen JWT_SECRET. Bleibt sie leer, erzeugt
+    # das Gateway beim Start einen zufälligen Schlüssel und schreibt eine
+    # Warnung. So steht nirgends ein Geheimnis im Quelltext — wichtig, weil
+    # dieses Repository öffentlich ist.
+    secret: ${JWT_SECRET:}
+    valid-for: 1h
+    issuer: shop-api-gateway
+
+  # Demo-Benutzer für die Schularbeit. Gespeichert ist nur der BCrypt-Hash,
+  # nie das Passwort. Aus dem Hash lässt sich das Passwort nicht
+  # zurückrechnen. Die Demo-Passwörter stehen in der README, damit die
+  # Anwendung ausprobiert werden kann.
+  users:
+    - username: anna
+      password-hash: "$2y$10$ZQoGn9i9K7oi4jU0p53oTe4D4gGsvx6WVTjJ0bL57m/zsQ7HP4P3y"
+      roles:
+        - CUSTOMER
+    - username: bruno
+      password-hash: "$2y$10$0XLUrN.SOKhsymVmi.xPiuZf5Htw9F3Yt0jNtpyprqi5vvBwYXIyO"
+      roles:
+        - CUSTOMER
+    - username: admin
+      password-hash: "$2y$10$S1vVjDOLCsXJSyCDf3qHPOZax5b.Rk6ed/vcnvhBDmUQ4B052iaaS"
+      roles:
+        - CUSTOMER
+        - ADMIN
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

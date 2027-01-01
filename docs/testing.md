@@ -2,7 +2,7 @@
 
 Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington Dias Santos.
 
-Stand: Woche 14, 17.12.2026.
+Stand: Woche 15, 29.12.2026.
 
 ## Grundsatz
 
@@ -21,6 +21,7 @@ nicht, ob der Test überhaupt etwas prüft.
 | Unit | Fachlogik einzeln, ohne Infrastruktur: Warenkorbsumme, Lagerbestand, Statuswechsel einer Bestellung | JUnit 5, AssertJ, Mockito | in jedem Service |
 | Integration | Controller, Service, Repository und eine echte Datenbank zusammen | `@SpringBootTest`, MockMvc, Testcontainers | mindestens einer pro Service |
 | Fehlerfall | Der Fallback greift, wenn der Partner-Service ausfällt oder zu langsam ist | WireMock | einer pro Circuit Breaker |
+| Sicherheit | Geschützte Endpunkte mit gültigem, ungültigem, fehlendem und abgelaufenem Token | `@SpringBootTest` mit echtem Port, WireMock als Ersatz für die Services | `ProtectedRoutesIntegrationTest` |
 | End-to-End | Der ganze Bestelldurchlauf über das Gateway | REST Assured, Awaitility | einer für den Durchlauf unten — *kommt in Woche 16* |
 
 Warum diese Aufteilung: Fachlogik wie die Warenkorbsumme lässt sich ohne
@@ -231,6 +232,93 @@ später lief derselbe Aufruf. Für den End-to-End-Test in Woche 16 heisst das:
 Er muss am Anfang warten, bis die Anwendung bereit ist, statt sofort
 loszulegen.
 
+## Ergebnis vom 29.12.2026 (Woche 15)
+
+Befehl: `./mvnw clean verify`
+
+| Modul | Tests | Ergebnis | Dauer |
+|---|---|---|---|
+| `eureka-server` | 1 | grün | 6,2 s |
+| **`api-gateway`** | **45** | **grün** | 10,4 s |
+| `product-service` | 21 | grün | 6,0 s |
+| `cart-service` | 31 | grün | 8,0 s |
+| `order-service` | 48 | grün | 10,5 s |
+| `inventory-service` | 31 | grün | 13,2 s |
+| **Total** | **177** | **BUILD SUCCESS** | |
+
+Das Gateway ist von 8 auf 45 Tests gewachsen — der ganze Zuwachs dieser
+Woche betrifft die Authentisierung.
+
+### Test zuerst
+
+| Fachlogik | Roter Lauf | Nach der Umsetzung |
+|---|---|---|
+| `JwtService` (ausstellen und prüfen) | 11 Tests: 11 Errors | 11 grün |
+
+Damit sich ein **abgelaufenes** Token prüfen lässt, bekommt `JwtService` eine
+`Clock` von aussen. So lässt sich im Test die Zeit vorstellen, statt
+tatsächlich eine Stunde zu warten. Ein Test, der echte Zeit abwartet, wäre
+entweder langsam oder unzuverlässig.
+
+### Tests für die geschützten Endpunkte
+
+Der Auftrag verlangt für geschützte Endpunkte die Fälle gültiges, ungültiges
+und fehlendes Token. Alle drei sind abgedeckt, dazu das abgelaufene:
+
+| Fall | Test | Erwartung |
+|---|---|---|
+| Gültiges Token | `AuthControllerIntegrationTest.liefertEigeneIdentitaet` | 200 |
+| Gar kein Token | `AuthControllerIntegrationTest.lehntFehlendesTokenAb` | 401 |
+| Erfundenes Token | `AuthControllerIntegrationTest.lehntUngueltigesTokenAb` | 401 |
+| **Abgelaufenes Token** | `AuthControllerIntegrationTest.lehntAbgelaufenesTokenAb` | 401 |
+| Token ohne das Wort `Bearer` | `AuthControllerIntegrationTest.lehntTokenOhneBearerAb` | 401 |
+| Token mit fremder Signatur | `AuthControllerIntegrationTest.lehntFremdeSignaturAb`, `JwtServiceTest.lehntFremdeSignaturAb` | abgelehnt |
+| Token eines fremden Ausstellers | `JwtServiceTest.lehntFremdenAusstellerAb` | abgelehnt |
+| Nachträglich verändertes Token | `JwtServiceTest.lehntVeraendertesTokenAb` | abgelehnt |
+| Kurz vor Ablauf | `JwtServiceTest.akzeptiertTokenKurzVorAblauf` | gilt noch |
+| Falsches Passwort | `AuthControllerIntegrationTest.lehntFalschesPasswortAb` | 401 |
+| Unbekannter Benutzer | `AuthControllerIntegrationTest.verraetKeineBenutzernamen` | 401, gleiche Meldung wie bei falschem Passwort |
+| Leeres Passwort | `AuthControllerIntegrationTest.lehntLeeresPasswortAb` | 400 |
+| Katalog lesen ohne Token | `ProtectedRoutesIntegrationTest.katalogIstOeffentlich` | 200 |
+| Katalog ändern ohne Token | `ProtectedRoutesIntegrationTest.katalogAendernBrauchtToken` | 401 |
+| Katalog ändern als Kundin | `ProtectedRoutesIntegrationTest.kundinDarfKatalogNichtAendern` | 403 |
+| Katalog ändern als Admin | `ProtectedRoutesIntegrationTest.adminDarfKatalogAendern` | 200 |
+| Eigener Warenkorb | `ProtectedRoutesIntegrationTest.eigenerWarenkorbIstErlaubt` | 200 |
+| Fremder Warenkorb | `ProtectedRoutesIntegrationTest.fremderWarenkorbIstVerboten` | 403 |
+| Fremder Warenkorb, Unterpfad | `ProtectedRoutesIntegrationTest.fremderWarenkorbAuchInUnterpfaden` | 403 |
+| Fremder Warenkorb als Admin | `ProtectedRoutesIntegrationTest.adminDarfJedenWarenkorbOeffnen` | 200 |
+| Lagerbestand ändern | `ProtectedRoutesIntegrationTest.lagerAendernNurAlsAdmin` | 403 als Kundin, 200 als Admin |
+| Weitergabe der Identität | `ProtectedRoutesIntegrationTest.gibtBenutzerAnDenServiceWeiter` | `X-User-Id: anna` beim Service |
+| Selbst gesetzte `X-User-Id` | `ProtectedRoutesIntegrationTest.verwirftGefaelschteBenutzerId` | wird verworfen |
+| Selbst gesetzte `X-User-Id` auf offenem Pfad | `ProtectedRoutesIntegrationTest.ohneAnmeldungKeineBenutzerId` | wird entfernt |
+
+Der Unterschied zwischen **401 und 403** ist Absicht und wird geprüft: 401
+heisst «nicht angemeldet», 403 heisst «angemeldet, aber nicht berechtigt».
+
+### Prüfung am laufenden System
+
+Am 29.12.2026 mit `curl` gegen den gestarteten Stack geprüft. Alle vierzehn
+Aufrufe verhielten sich wie erwartet:
+
+| Aufruf | Erwartung | Gemessen |
+|---|---|---|
+| `GET /products` ohne Token | 200 | 200 |
+| `POST /auth/login` falsches Passwort | 401 | 401 |
+| `GET /auth/me` ohne / mit Token | 401 / 200 | 401 / 200 |
+| `GET /carts/anna` ohne Token | 401 | 401 |
+| `GET /carts/anna` erfundenes Token | 401 | 401 |
+| `GET /carts/anna` als `anna` | 200 | 200 |
+| `GET /carts/bruno` als `anna` | 403 | 403 |
+| `GET /carts/bruno` als `admin` | 200 | 200 |
+| `POST /products` als `anna` | 403 | 403 |
+| `PUT /inventory/1` als `anna` / `admin` | 403 / 200 | 403 / 200 |
+| `GET /orders` ohne / mit Token | 401 / 200 | 401 / 200 |
+
+**Der wichtigste Einzelnachweis:** Anna hat bestellt und dabei
+`X-User-Id: bruno` und `X-User-Roles: ADMIN` mitgeschickt. Die entstandene
+Bestellung gehört trotzdem **anna**. Das Gateway hat die erfundene Identität
+verworfen.
+
 ## Gegenprobe mit absichtlichem Fehler
 
 Der Auftrag verlangt, einen Fehler einzubauen und zu prüfen, dass mindestens
@@ -302,6 +390,57 @@ mit Mocks und im Integrationstest mit echtem Kafka.
 
 Beide Fehler wurden vollständig entfernt, danach wieder 31 Tests grün.
 
+### Zwei Gegenproben in Woche 15: die Authentisierung
+
+**Fehler 1 — die Umhüllung weggelassen.** In `JwtAuthenticationFilter` wurde
+`new TrustedUserHeadersRequest(anfrage, token)` durch die rohe Anfrage
+ersetzt. Damit käme eine selbst gesetzte `X-User-Id` beim Service an.
+
+**Ergebnis: BUILD FAILURE**, 2 Tests rot — genau die beiden, die zählen:
+
+```
+ProtectedRoutesIntegrationTest.gibtBenutzerAnDenServiceWeiter
+ProtectedRoutesIntegrationTest.verwirftGefaelschteBenutzerId
+```
+
+**Fehler 2 — die Besitzregel ausgehebelt.** In
+`CartOwnerAuthorizationManager` wurde die Entscheidung auf `true`
+festgenagelt. Damit dürfte jeder jeden Warenkorb öffnen.
+
+**Ergebnis: BUILD FAILURE**, 4 Tests rot:
+
+```
+ProtectedRoutesIntegrationTest.fremderWarenkorbIstVerboten
+ProtectedRoutesIntegrationTest.fremderWarenkorbAuchInUnterpfaden
+ProtectedRoutesIntegrationTest.warenkorbBrauchtToken
+ProtectedRoutesIntegrationTest.warenkorbMitUngueltigemTokenAbgewiesen
+```
+
+Bemerkenswert: Diese eine Regel hält gleich vier Fälle auseinander — kein
+Token, ungültiges Token, fremder Warenkorb, fremder Unterpfad. Fällt sie
+weg, fällt alles vier weg.
+
+### Eine Gegenprobe, die nichts gefunden hat — und warum das lehrreich war
+
+Der erste Versuch zu Fehler 1 war ein anderer: In
+`TrustedUserHeadersRequest` wurde nur `getHeader(...)` ausgehebelt, sodass
+es die ursprüngliche Kopfzeile zurückgab.
+
+**Ergebnis: BUILD SUCCESS.** Kein einziger Test wurde rot.
+
+Zuerst sah das nach einer Lücke in den Tests aus. Tatsächlich war es eine
+Erkenntnis über den Code: Spring Cloud Gateway kopiert die Kopfzeilen beim
+Weiterleiten über `getHeaderNames()` und `getHeaders(name)`, nicht über
+`getHeader(name)`. Das Verhalten hat sich durch den eingebauten Fehler also
+gar nicht geändert — es gab nichts zu finden.
+
+Wir haben die Methode trotzdem behalten: Wer die Anfrage direkt ausliest,
+soll denselben Wert sehen wie der weitergeleitete Aufruf. Aber wir wissen
+jetzt, welche der drei Methoden die sicherheitsrelevante ist.
+
+Beide echten Fehler wurden vollständig entfernt, danach wieder 45 Tests im
+Gateway grün.
+
 ## Abdeckungsbericht mit JaCoCo
 
 Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
@@ -311,20 +450,21 @@ Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
 ./mvnw clean verify && open cart-service/target/site/jacoco/index.html
 ```
 
-Stand 17.12.2026, Abdeckung der Instruktionen:
+Stand 29.12.2026, Abdeckung der Instruktionen:
 
 | Service | Abdeckung | Abgedeckt / Total |
 |---|---|---|
 | `cart-service` | 99 % | 511 / 516 |
+| `api-gateway` | 97 % | 776 / 799 |
 | `order-service` | 95 % | 641 / 673 |
 | `inventory-service` | 91 % | 663 / 721 |
 | `product-service` | 82 % | 344 / 416 |
-| `api-gateway` | 80 % | 20 / 25 |
 | `eureka-server` | 37 % | 3 / 8 |
 
-Zur Einordnung: Beim `eureka-server` und beim `api-gateway` gibt es praktisch
-keinen eigenen Code — die Arbeit machen Annotationen und Konfiguration. Was
-dort zählt, prüfen die Integrationstests, nicht die Prozentzahl. Beim
+Zur Einordnung: Das `api-gateway` ist mit der Authentisierung von 25 auf 799
+Instruktionen gewachsen und liegt nun bei 97 Prozent — Sicherheitscode wollen
+wir vollständig geprüft haben. Beim `eureka-server` gibt es praktisch keinen
+eigenen Code, die Arbeit machen Annotationen und Konfiguration. Beim
 `product-service` fehlen vor allem die Demodaten und ein paar
 Swagger-Beschriftungen.
 
@@ -345,6 +485,8 @@ Wir arbeiten mit Claude Code als Agent. Entstanden ist damit in Woche 14:
 | `Stock` und `ReservationService` | Test zuerst geschrieben, rote Läufe belegt (12 bzw. 8 Tests), danach umgesetzt. Zwei Gegenproben mit absichtlichen Fehlern |
 | Kafka-Strecke `order-service` → `inventory-service` | Integrationstest mit EmbeddedKafka auf beiden Seiten, dazu der Durchstich im laufenden System |
 | Frontend | Im laufenden Stack geöffnet und der Bestelldurchlauf von Hand ausgeführt |
+| `JwtService` | Test zuerst geschrieben, roter Lauf belegt (11 Tests: 11 Errors), danach umgesetzt. Die Clock kommt von aussen, damit sich ein abgelaufenes Token prüfen lässt |
+| Security-Konfiguration und Filter | 34 Integrationstests zu den geschützten Endpunkten, dazu zwei Gegenproben mit absichtlichen Fehlern und eine Prüfung am laufenden System |
 | Docker Compose und Dockerfiles | Stack gestartet, alle zwölf Container oben, Durchstich über das Gateway von Hand geprüft |
 
 Zwei Dinge sind dabei zuerst schiefgegangen, beide erst beim Starten sichtbar:
@@ -358,6 +500,16 @@ Zwei Dinge sind dabei zuerst schiefgegangen, beide erst beim Starten sichtbar:
    `docker compose down -v`.
 
 Beides hätte kein Unit-Test gefunden — dafür braucht es den echten Start.
+
+## Geänderte Tests und Begründung
+
+| Test | Änderung | Begründung |
+|---|---|---|
+| `RoutingIntegrationTest` (Woche 15) | Meldet sich jetzt an, bevor es `/carts`, `/orders` und `/inventory` aufruft | Diese Pfade sind seit Woche 15 geschützt. Das **Routing** hat sich nicht geändert — nur wer durchkommt. Ohne Anmeldung würde der Test die Zugriffsregeln prüfen statt das Routing, und dafür gibt es `ProtectedRoutesIntegrationTest`. Die Assertions zum Routing selbst sind unverändert. |
+| `RoutingIntegrationTest.unbekannterPfadLiefert404` → `unbekannterPfad` | Prüft jetzt beide Fälle: angemeldet 404, ohne Anmeldung 401 | Ein unbekannter Pfad fällt seit Woche 15 unter `anyRequest().authenticated()` und liefert ohne Token 401. Der Test ist dadurch **strenger**, nicht schwächer: Er prüft nun zwei Verhalten statt einem. Dass von aussen nicht erkennbar ist, welche Pfade existieren, ist gewollt. |
+| `ProtectedRoutesIntegrationTest.ohneAnmeldungKeineBenutzerId` | Erwartete zuerst, dass die gefälschte Kopfzeile durchkommt; erwartet jetzt, dass sie entfernt wird | Der erste Entwurf hat das tatsächliche Verhalten festgeschrieben statt das gewünschte. Danach wurde der **Code** geändert, sodass die Kopfzeilen auch ohne Token entfernt werden, und der Test entsprechend verschärft. |
+
+Kein Test wurde abgeschwächt, um grün zu werden.
 
 ## Wie wir KI-Code prüfen
 
@@ -397,9 +549,9 @@ einen eigenen Befehl.
 
 ## Offene Punkte
 
-- Tests für die geschützten Endpunkte (Woche 15)
 - End-to-End-Test für den Bestelldurchlauf (Woche 16). Der Testfall und die
-  Zahlen stehen oben; es fehlt nur noch das Modul `e2e-tests`
+  Zahlen stehen oben; es fehlt nur noch das Modul `e2e-tests`. Er muss sich
+  jetzt zuerst anmelden
 - Ein eigener Test für den Fallback des Circuit Breakers im `order-service`
   (`CartGateway`). Das Muster ist dasselbe wie in
   `ProductCatalogCircuitBreakerTest`; der Fall ist bisher nur über Mocks in

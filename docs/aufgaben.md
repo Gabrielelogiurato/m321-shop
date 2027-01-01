@@ -1,6 +1,6 @@
 # Aufgabenliste
 
-Modul 321, Aufgabe 12. Stand: Woche 14, 17.12.2026.
+Modul 321, Aufgabe 12. Stand: Woche 15, 29.12.2026.
 
 Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 
@@ -42,10 +42,10 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 
 | Status | Aufgabe | Wer |
 |---|---|---|
-| [ ] | Anmeldung am Gateway, Token ausstellen und prüfen | Gabriele |
-| [ ] | Security-Konfiguration mit Rollen und Pfadregeln | Gabriele |
-| [ ] | Identität an die Services weitergeben, gefälschte Angaben verwerfen | Gabriele |
-| [ ] | Tests: gültiges, ungültiges, fehlendes und abgelaufenes Token | Gabriele |
+| [x] | Anmeldung am Gateway, Token ausstellen und prüfen | Gabriele |
+| [x] | Security-Konfiguration mit Rollen und Pfadregeln | Gabriele |
+| [x] | Identität an die Services weitergeben, gefälschte Angaben verwerfen | Gabriele |
+| [x] | Tests: gültiges, ungültiges, fehlendes und abgelaufenes Token | Gabriele |
 | [ ] | `order-service` liest die Identität aus der Kopfzeile statt aus dem Körper | Wellington |
 | [ ] | Schreibende Endpunkte im Lager nur für die Rolle ADMIN | Wellington |
 | [ ] | Tests für die geschützten Endpunkte seiner Services | Wellington |
