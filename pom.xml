@@ -35,6 +35,18 @@
     </properties>
 
     <dependencies>
+        <!-- Jeder Service liefert seinen Zustand und seine Messwerte aus.
+             Steht hier oben, damit es in jedem Modul gleich ist. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- Bereitet die Messwerte so auf, wie Prometheus sie abholt -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- Jedes Modul testet; darum stehen die Testwerkzeuge hier oben
              statt viermal einzeln. -->
         <dependency>

@@ -21,3 +21,26 @@ logging:
   level:
     com.netflix.eureka: WARN
     com.netflix.discovery: WARN
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # health und info fuer die Startpruefung, prometheus fuer die
+        # Messwerte. Mehr wird bewusst nicht veroeffentlicht.
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        # Ausdruecklich eingeschaltet. Ohne diese Zeile wertet Spring Boot
+        # management.defaults.metrics.export.enabled als false und der
+        # Endpunkt /actuator/prometheus entsteht gar nicht erst.
+        enabled: true
+  metrics:
+    tags:
+      # Ohne diese Kennzeichnung liessen sich die Messwerte im Diagramm
+      # nicht auseinanderhalten.
+      application: ${spring.application.name}
