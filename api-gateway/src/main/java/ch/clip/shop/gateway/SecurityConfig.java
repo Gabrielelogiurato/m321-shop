@@ -1,6 +1,8 @@
 package ch.clip.shop.gateway;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.core.annotation.Order;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -25,7 +27,31 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableWebSecurity
 public class SecurityConfig {
 
+    /**
+     * Eigene Kette fuer die Actuator-Endpunkte.
+     *
+     * <p>Sie laufen auf dem Management-Port 8090, der in
+     * {@code docker-compose.yml} bewusst nicht veroeffentlicht ist. Von
+     * aussen ist dort also nichts erreichbar; Prometheus holt die Messwerte
+     * aus dem internen Docker-Netz ab.</p>
+     *
+     * <p>Warum eine eigene Kette und kein {@code permitAll} in der
+     * Hauptkette: Sonst waeren die Messwerte auch ueber Port 8080 und damit
+     * von aussen lesbar. Sie verraten zwar keine Geschaeftsdaten, aber
+     * durchaus, welche Pfade es gibt und wie oft sie aufgerufen werden.</p>
+     */
     @Bean
+    @Order(1)
+    public SecurityFilterChain actuatorChain(HttpSecurity http) throws Exception {
+        http
+                .securityMatcher(EndpointRequest.toAnyEndpoint())
+                .csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(regeln -> regeln.anyRequest().permitAll());
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwt) throws Exception {
         JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwt);
 
