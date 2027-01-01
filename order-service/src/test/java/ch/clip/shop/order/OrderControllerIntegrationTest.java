@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
@@ -84,8 +85,17 @@ class OrderControllerIntegrationTest {
     @Autowired
     private EmbeddedKafkaBroker broker;
 
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakerRegistry;
+
     @BeforeEach
     void setUp() {
+        // Jeder Test startet mit geschlossenem Kreis. Ohne das Zuruecksetzen
+        // nimmt ein Test, der den cart-service absichtlich ins Leere laufen
+        // laesst, alle folgenden mit: Der Kreis bliebe offen und sie bekaemen
+        // 503, ohne dass an ihnen etwas kaputt waere.
+        circuitBreakerRegistry.circuitBreaker("cart-service-cb").reset();
+
         repository.deleteAll();
         CART_SERVICE.resetAll();
         warenkorbEnthaelt("""
@@ -207,6 +217,87 @@ class OrderControllerIntegrationTest {
 
         assertThat(repository.findById(id).orElseThrow().getStatus())
                 .isEqualTo(OrderStatus.BEZAHLT);
+    }
+
+    // --- Geschuetzte Endpunkte (Woche 15) ---
+
+    @Test
+    @DisplayName("Wer bestellt, steht in der Kopfzeile — ein Name im Körper wird ignoriert")
+    void benutzerKommtAusDerKopfzeileNichtAusDemKoerper() throws Exception {
+        // Jemand versucht, über den Körper eine fremde Identität
+        // unterzuschieben. Der Controller liest den Körper beim Anlegen gar
+        // nicht — die Bestellung gehört der Person aus der Kopfzeile.
+        String antwort = mockMvc.perform(post("/orders")
+                        .header("X-User-Id", "anna")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"bruno\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.userId").value("anna"))
+                .andReturn().getResponse().getContentAsString();
+
+        Long id = json.readTree(antwort).get("id").asLong();
+        assertThat(repository.findById(id).orElseThrow().getUserId()).isEqualTo("anna");
+    }
+
+    @Test
+    @DisplayName("Eine leere X-User-Id liefert 400 und fragt den Warenkorb gar nicht erst")
+    void leereKopfzeileLegtNichtsAn() throws Exception {
+        mockMvc.perform(post("/orders").header("X-User-Id", ""))
+                .andExpect(status().isBadRequest());
+
+        assertThat(repository.count()).isZero();
+        // Der cart-service darf gar nicht erst aufgerufen werden: Ein leerer
+        // Name wuerde dort ins Leere laufen und im schlimmsten Fall den
+        // Circuit Breaker oeffnen.
+        CART_SERVICE.verify(0, WireMock.getRequestedFor(WireMock.anyUrl()));
+    }
+
+    @Test
+    @DisplayName("Eine X-User-Id aus Leerzeichen zählt ebenfalls nicht")
+    void nurLeerzeichenZaehltNicht() throws Exception {
+        mockMvc.perform(post("/orders").header("X-User-Id", "   "))
+                .andExpect(status().isBadRequest());
+
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("Die eigenen Bestellungen hängen allein an der Kopfzeile")
+    void eigeneBestellungenHaengenAnDerKopfzeile() throws Exception {
+        bestellen();
+
+        // Dieselbe Anfrage, nur mit anderer Kopfzeile: Bruno sieht nichts.
+        mockMvc.perform(get("/orders").header("X-User-Id", "bruno"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(get("/orders").header("X-User-Id", "anna"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    @DisplayName("Auch das Lesen einer einzelnen Bestellung prüft die Kopfzeile")
+    void einzelneBestellungPrueftDieKopfzeile() throws Exception {
+        Long id = bestellen();
+
+        mockMvc.perform(get("/orders/" + id).header("X-User-Id", "bruno"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        // 403, nicht 404: Die Bestellung gibt es, sie gehoert nur jemand
+        // anderem. Ein 404 waere hier sogar unehrlich.
+        mockMvc.perform(get("/orders/" + id).header("X-User-Id", "anna"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Ohne Kopfzeile ist auch das Lesen nicht möglich")
+    void ohneKopfzeileKeinLesen() throws Exception {
+        Long id = bestellen();
+
+        mockMvc.perform(get("/orders/" + id)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/orders")).andExpect(status().isBadRequest());
     }
 
     @Test

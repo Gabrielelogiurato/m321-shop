@@ -15,9 +15,14 @@ export default function Katalog({ produkte, aufHinzufuegen }) {
             </div>
             <div className="rechts">
               <span className="preis">{produkt.price.toFixed(2)}</span>
-              <button onClick={() => aufHinzufuegen(produkt.id)}>
-                In den Warenkorb
-              </button>
+              {/* Ohne Anmeldung kein Warenkorb — der Katalog bleibt aber lesbar. */}
+              {aufHinzufuegen ? (
+                <button onClick={() => aufHinzufuegen(produkt.id)}>
+                  In den Warenkorb
+                </button>
+              ) : (
+                <span className="klein">zum Kaufen anmelden</span>
+              )}
             </div>
           </li>
         ))}

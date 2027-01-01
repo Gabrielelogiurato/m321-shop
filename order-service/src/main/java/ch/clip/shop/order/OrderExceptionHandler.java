@@ -22,7 +22,8 @@ public class OrderExceptionHandler {
                 .body(ApiError.von(403, "Forbidden", fehler.getMessage()));
     }
 
-    @ExceptionHandler({EmptyCartException.class, InvalidStatusChangeException.class})
+    @ExceptionHandler({EmptyCartException.class, InvalidStatusChangeException.class,
+            UnbekannteIdentitaetException.class})
     public ResponseEntity<ApiError> ungueltig(RuntimeException fehler) {
         return ResponseEntity.badRequest()
                 .body(ApiError.von(400, "Bad Request", fehler.getMessage()));

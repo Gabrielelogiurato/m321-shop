@@ -46,9 +46,9 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 | [x] | Security-Konfiguration mit Rollen und Pfadregeln | Gabriele |
 | [x] | Identität an die Services weitergeben, gefälschte Angaben verwerfen | Gabriele |
 | [x] | Tests: gültiges, ungültiges, fehlendes und abgelaufenes Token | Gabriele |
-| [ ] | `order-service` liest die Identität aus der Kopfzeile statt aus dem Körper | Wellington |
-| [ ] | Schreibende Endpunkte im Lager nur für die Rolle ADMIN | Wellington |
-| [ ] | Tests für die geschützten Endpunkte seiner Services | Wellington |
+| [x] | `order-service` liest die Identität aus der Kopfzeile statt aus dem Körper | Wellington |
+| [x] | Schreibende Endpunkte im Lager nur für die Rolle ADMIN | Wellington |
+| [x] | Tests für die geschützten Endpunkte seiner Services | Wellington |
 
 ## Woche 16: Monitoring und Integration
 

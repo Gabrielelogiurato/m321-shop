@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      "/auth": "http://localhost:8080",
       "/products": "http://localhost:8080",
       "/carts": "http://localhost:8080",
       "/orders": "http://localhost:8080",
