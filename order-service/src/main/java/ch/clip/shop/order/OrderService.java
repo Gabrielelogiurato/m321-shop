@@ -37,6 +37,8 @@ public class OrderService {
     }
 
     public OrderResponse create(String userId) {
+        pruefeIdentitaet(userId);
+
         CartResponse inhalt = warenkorb.findByUserId(userId);
         if (inhalt.items() == null || inhalt.items().isEmpty()) {
             throw new EmptyCartException(userId);
@@ -57,6 +59,8 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderResponse findById(Long id, String userId) {
+        pruefeIdentitaet(userId);
+
         Order bestellung = ladeBestellung(id);
         if (!bestellung.gehoert(userId)) {
             throw new OrderAccessDeniedException(id);
@@ -66,6 +70,8 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderResponse> findByUserId(String userId) {
+        pruefeIdentitaet(userId);
+
         return repository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(OrderResponse::von)
                 .toList();
@@ -75,6 +81,21 @@ public class OrderService {
         Order bestellung = ladeBestellung(id);
         bestellung.wechsleStatusZu(neuerStatus);
         return OrderResponse.von(repository.save(bestellung));
+    }
+
+    /**
+     * Eine leere Kopfzeile ist keine Identität.
+     *
+     * <p>Ohne diese Prüfung würde ein leerer Wert als Benutzername
+     * durchgereicht: Der Aufruf ginge mit leerem Namen an den cart-service,
+     * liefe dort ins Leere und könnte sogar den Circuit Breaker öffnen. Ein
+     * Fehler im Aufruf darf nicht den Partner-Service in Mitleidenschaft
+     * ziehen.</p>
+     */
+    private void pruefeIdentitaet(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new UnbekannteIdentitaetException();
+        }
     }
 
     private Order ladeBestellung(Long id) {
