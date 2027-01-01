@@ -2,7 +2,7 @@
 
 Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington Dias Santos.
 
-Stand: Woche 15, 29.12.2026.
+Stand: Woche 16, 01.01.2027.
 
 ## Grundsatz
 
@@ -358,6 +358,62 @@ Aufrufe verhielten sich wie erwartet:
 Bestellung gehört trotzdem **anna**. Das Gateway hat die erfundene Identität
 verworfen.
 
+## Ergebnis vom 01.01.2027 (Woche 16)
+
+Befehl: `./mvnw clean verify`
+
+| Modul | Tests | Ergebnis | Dauer |
+|---|---|---|---|
+| `eureka-server` | 1 | grün | 6,2 s |
+| **`api-gateway`** | **50** | **grün** | 19,0 s |
+| `product-service` | 21 | grün | 6,3 s |
+| `cart-service` | 31 | grün | 44,6 s |
+| `order-service` | 54 | grün | 11,1 s |
+| `inventory-service` | 43 | grün | 13,6 s |
+| **Total** | **200** | **BUILD SUCCESS** | |
+
+Neu sind 5 Tests im Gateway zum Monitoring.
+
+### Test: Messwerte vom öffentlichen Port getrennt
+
+`ActuatorIntegrationTest` prüft die Eigenschaft, auf die es beim Monitoring
+sicherheitsmässig ankommt.
+
+| Fall | Test | Erwartung |
+|---|---|---|
+| Die beiden Ports sind verschieden | `getrennteports` | Management-Port ≠ öffentlicher Port |
+| Auf dem öffentlichen Port kein Actuator | `keineMesswerteAufDemOeffentlichenPort` | kein 200 für `/actuator/health` und `/actuator/prometheus` |
+| Auf dem Management-Port meldet health UP | `healthAufDemManagementPort` | 200 mit `"status":"UP"` |
+| Auf dem Management-Port echte Messwerte | `prometheusAufDemManagementPort` | enthält `jvm_memory_used_bytes`, `http_server_requests`, `application="api-gateway"` |
+| Nicht freigegebene Endpunkte bleiben zu | `nurFreigegebeneEndpunkte` | `/actuator/env` und `/actuator/beans` liefern kein 200 |
+
+Der vierte Test prüft bewusst den **Inhalt**, nicht nur den Statuscode: Eine
+leere Antwort mit 200 wäre sonst grün.
+
+Ein Detail, das beim Schreiben auffiel: `http_server_requests` entsteht erst
+durch tatsächlichen Verkehr. Der Test schickt darum zuerst eine Anfrage an
+den öffentlichen Port und holt erst danach die Messwerte. Ohne das hing das
+Ergebnis von der Reihenfolge der Tests ab.
+
+### Monitoring am laufenden System geprüft
+
+Stack mit vierzehn Containern gestartet, danach geprüft:
+
+| Was | Erwartung | Gemessen |
+|---|---|---|
+| Prometheus-Ziele | alle `up` | `api-gateway`, `eureka-server`, `product-service`, `cart-service`, `prometheus` — alle `up` |
+| Grafana-Datenquelle | automatisch eingerichtet | `Prometheus → http://prometheus:9090`, als Standard |
+| Dashboard | automatisch geladen | «Shop», uid `shop-uebersicht` |
+| Abfrage `up` über Grafana | liefert Werte | 5 Messreihen, alle `=1` |
+| Abfrage `rate(http_server_requests_seconds_count[1m])` | liefert Werte | 4 Messreihen |
+| Abfrage `jvm_memory_used_bytes{area="heap"}` | liefert Werte | 4 Messreihen |
+| Abfrage `resilience4j_circuitbreaker_state` | liefert Werte | 6 Messreihen, `product-service-cb closed = 1` |
+| `GET :8080/actuator/prometheus` von aussen | **nicht** erreichbar | 401 |
+| `GET :8090/actuator/prometheus` von aussen | **nicht** erreichbar | keine Verbindung |
+
+Die letzten beiden Zeilen sind der eigentliche Punkt: Die Messwerte sind nur
+aus dem internen Docker-Netz zu holen.
+
 ## Gegenprobe mit absichtlichem Fehler
 
 Der Auftrag verlangt, einen Fehler einzubauen und zu prüfen, dass mindestens
@@ -518,6 +574,25 @@ Partner-Service in Mitleidenschaft.
 Beide Fehler wurden vollständig entfernt, danach wieder 54 beziehungsweise
 43 Tests grün.
 
+### Gegenprobe in Woche 16: der getrennte Management-Port
+
+**Eingebauter Fehler:** In der Konfiguration des Gateways wurde
+`management.server.port: 8090` entfernt. Damit laufen die Actuator-Endpunkte
+wieder auf dem öffentlichen Port 8080.
+
+**Ergebnis: BUILD FAILURE**, 2 Tests rot:
+
+```
+ActuatorIntegrationTest.getrennteports
+ActuatorIntegrationTest.keineMesswerteAufDemOeffentlichenPort
+```
+
+Der Fehler ist eine einzige gelöschte Zeile in einer YAML-Datei und hätte
+ohne diesen Test niemand bemerkt — die Anwendung läuft ja weiter, und die
+Messwerte kommen auch an. Nur eben für alle sichtbar.
+
+Zurückgenommen, danach wieder 50 Tests im Gateway grün.
+
 ## Abdeckungsbericht mit JaCoCo
 
 Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
@@ -527,12 +602,12 @@ Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
 ./mvnw clean verify && open cart-service/target/site/jacoco/index.html
 ```
 
-Stand 29.12.2026, Abdeckung der Instruktionen:
+Stand 01.01.2027, Abdeckung der Instruktionen:
 
 | Service | Abdeckung | Abgedeckt / Total |
 |---|---|---|
 | `cart-service` | 99 % | 511 / 516 |
-| `api-gateway` | 97 % | 776 / 799 |
+| `api-gateway` | 97 % | 794 / 817 |
 | `order-service` | 95 % | 664 / 696 |
 | `inventory-service` | 92 % | 714 / 773 |
 | `product-service` | 82 % | 344 / 416 |
@@ -564,6 +639,7 @@ Wir arbeiten mit Claude Code als Agent. Entstanden ist damit in Woche 14:
 | Frontend | Im laufenden Stack geöffnet und der Bestelldurchlauf von Hand ausgeführt |
 | `JwtService` | Test zuerst geschrieben, roter Lauf belegt (11 Tests: 11 Errors), danach umgesetzt. Die Clock kommt von aussen, damit sich ein abgelaufenes Token prüfen lässt |
 | Security-Konfiguration und Filter | 34 Integrationstests zu den geschützten Endpunkten, dazu zwei Gegenproben mit absichtlichen Fehlern und eine Prüfung am laufenden System |
+| Monitoring mit Actuator, Prometheus und Grafana | 5 Integrationstests zur Trennung der Ports, dazu eine Gegenprobe und eine Prüfung am laufenden System: alle Prometheus-Ziele oben, alle sechs Dashboard-Abfragen liefern Werte |
 | Docker Compose und Dockerfiles | Stack gestartet, alle zwölf Container oben, Durchstich über das Gateway von Hand geprüft |
 
 Zwei Dinge sind dabei zuerst schiefgegangen, beide erst beim Starten sichtbar:
