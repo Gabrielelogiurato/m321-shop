@@ -23,6 +23,11 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
  * Controller, Service, Repository und eine echte PostgreSQL zusammen.
+ *
+ * <p>Seit Woche 15 verlangt der schreibende Endpunkt die Rolle ADMIN. Die
+ * Rollen kommen in der Kopfzeile {@code X-User-Roles}, die das Gateway setzt.
+ * Im Test wird sie direkt mitgeschickt — das Gateway ist hier nicht
+ * beteiligt.</p>
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -94,9 +99,9 @@ class InventoryControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("Der Bestand lässt sich setzen")
+    @DisplayName("Als ADMIN lässt sich der Bestand setzen")
     void setztBestand() throws Exception {
-        mockMvc.perform(put("/inventory/1")
+        mockMvc.perform(put("/inventory/1").header(Rollen.KOPFZEILE, "CUSTOMER,ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"available\":99}"))
                 .andExpect(status().isOk())
@@ -108,7 +113,7 @@ class InventoryControllerIntegrationTest {
     @Test
     @DisplayName("Für ein neues Produkt wird ein Bestand angelegt")
     void legtNeuenBestandAn() throws Exception {
-        mockMvc.perform(put("/inventory/7")
+        mockMvc.perform(put("/inventory/7").header(Rollen.KOPFZEILE, "ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"available\":12}"))
                 .andExpect(status().isOk())
@@ -120,12 +125,53 @@ class InventoryControllerIntegrationTest {
     @Test
     @DisplayName("Ein negativer Bestand liefert 400 und ändert nichts")
     void lehntNegativenBestandAb() throws Exception {
-        mockMvc.perform(put("/inventory/1")
+        mockMvc.perform(put("/inventory/1").header(Rollen.KOPFZEILE, "ADMIN")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"available\":-5}"))
                 .andExpect(status().isBadRequest());
 
         assertThat(stockRepository.findById(1L).orElseThrow().getAvailable()).isEqualTo(50);
+    }
+
+    // --- Geschuetzter Endpunkt ---
+
+    @Test
+    @DisplayName("Ohne die Rolle ADMIN liefert das Setzen 403 und ändert nichts")
+    void ohneAdminKeinSchreiben() throws Exception {
+        mockMvc.perform(put("/inventory/1").header(Rollen.KOPFZEILE, "CUSTOMER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"available\":1}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        assertThat(stockRepository.findById(1L).orElseThrow().getAvailable()).isEqualTo(50);
+    }
+
+    @Test
+    @DisplayName("Ganz ohne Rollen-Kopfzeile liefert das Setzen 403")
+    void ohneKopfzeileKeinSchreiben() throws Exception {
+        mockMvc.perform(put("/inventory/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"available\":1}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(stockRepository.findById(1L).orElseThrow().getAvailable()).isEqualTo(50);
+    }
+
+    @Test
+    @DisplayName("Eine ähnlich aussehende Rolle genügt nicht")
+    void aehnlicheRolleGenuegtNicht() throws Exception {
+        mockMvc.perform(put("/inventory/1").header(Rollen.KOPFZEILE, "ADMINISTRATOR")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"available\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Lesen bleibt für alle offen, auch ohne Rollen")
+    void lesenBleibtOffen() throws Exception {
+        mockMvc.perform(get("/inventory/1")).andExpect(status().isOk());
+        mockMvc.perform(get("/inventory")).andExpect(status().isOk());
     }
 
     @Test
