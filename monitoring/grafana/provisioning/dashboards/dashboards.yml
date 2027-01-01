@@ -1,0 +1,11 @@
+# Laedt alle Dashboards aus dem angegebenen Ordner.
+
+apiVersion: 1
+
+providers:
+  - name: Shop
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

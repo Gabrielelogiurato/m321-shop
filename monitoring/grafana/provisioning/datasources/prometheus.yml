@@ -1,0 +1,13 @@
+# Grafana bekommt seine Datenquelle aus dieser Datei, statt dass jemand sie
+# von Hand anklickt. So steht die Konfiguration im Repository und ist nach
+# einem frischen Start sofort wieder da.
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
