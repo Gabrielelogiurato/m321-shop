@@ -147,3 +147,39 @@ select {
   color: var(--grau);
   font-size: 0.9rem;
 }
+
+/* --- Anmeldung --- */
+
+.anmeldung form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 22rem;
+}
+
+.anmeldung label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.anmeldung input {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--rand);
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+.anmeldung input:focus {
+  outline: 2px solid var(--blau);
+  outline-offset: 1px;
+}
+
+.anmeldung code {
+  background: #f3f3f3;
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+}
+
+header .rechts {
+  gap: 0.75rem;
+}
