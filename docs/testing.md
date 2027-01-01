@@ -238,22 +238,27 @@ Befehl: `./mvnw clean verify`
 
 | Modul | Tests | Ergebnis | Dauer |
 |---|---|---|---|
-| `eureka-server` | 1 | grün | 6,2 s |
+| `eureka-server` | 1 | grün | 6,3 s |
 | **`api-gateway`** | **45** | **grün** | 10,4 s |
-| `product-service` | 21 | grün | 6,0 s |
+| `product-service` | 21 | grün | 6,1 s |
 | `cart-service` | 31 | grün | 8,0 s |
-| `order-service` | 48 | grün | 10,5 s |
-| `inventory-service` | 31 | grün | 13,2 s |
-| **Total** | **177** | **BUILD SUCCESS** | |
+| **`order-service`** | **54** | **grün** | 10,7 s |
+| **`inventory-service`** | **43** | **grün** | 13,3 s |
+| **Total** | **195** | **BUILD SUCCESS** | |
 
-Das Gateway ist von 8 auf 45 Tests gewachsen — der ganze Zuwachs dieser
-Woche betrifft die Authentisierung.
+Der ganze Zuwachs dieser Woche betrifft die Authentisierung: das Gateway von
+8 auf 45 Tests, der `order-service` von 48 auf 54, der `inventory-service`
+von 31 auf 43.
 
 ### Test zuerst
 
 | Fachlogik | Roter Lauf | Nach der Umsetzung |
 |---|---|---|
 | `JwtService` (ausstellen und prüfen) | 11 Tests: 11 Errors | 11 grün |
+
+Die Rollenprüfung im `inventory-service` (`Rollen`) entstand zusammen mit
+ihren 8 Tests; sie ist klein genug, dass sich ein eigener roter Lauf nicht
+lohnte. Geprüft wurde sie dafür mit einer Gegenprobe, siehe unten.
 
 Damit sich ein **abgelaufenes** Token prüfen lässt, bekommt `JwtService` eine
 `Clock` von aussen. So lässt sich im Test die Zeit vorstellen, statt
@@ -294,6 +299,40 @@ und fehlendes Token. Alle drei sind abgedeckt, dazu das abgelaufene:
 
 Der Unterschied zwischen **401 und 403** ist Absicht und wird geprüft: 401
 heisst «nicht angemeldet», 403 heisst «angemeldet, aber nicht berechtigt».
+
+### Tests der geschützten Endpunkte in den Services
+
+Das Gateway ist der Türsteher — aber die Services müssen die geprüfte
+Identität auch richtig benutzen. Dafür gibt es eigene Tests:
+
+| Fall | Test | Erwartung |
+|---|---|---|
+| Benutzer kommt aus der Kopfzeile, nicht aus dem Körper | `OrderControllerIntegrationTest.benutzerKommtAusDerKopfzeileNichtAusDemKoerper` | Bestellung gehört dem Namen aus `X-User-Id` |
+| Fehlende `X-User-Id` | `OrderControllerIntegrationTest.ohneKopfzeileUngueltig` | 400 |
+| Leere `X-User-Id` | `OrderControllerIntegrationTest.leereKopfzeileLegtNichtsAn` | 400, der `cart-service` wird gar nicht erst gefragt |
+| Nur Leerzeichen als `X-User-Id` | `OrderControllerIntegrationTest.nurLeerzeichenZaehltNicht` | 400 |
+| Fremde Bestellung lesen | `OrderControllerIntegrationTest.einzelneBestellungPrueftDieKopfzeile` | 403, eigene 200 |
+| Liste hängt an der Kopfzeile | `OrderControllerIntegrationTest.eigeneBestellungenHaengenAnDerKopfzeile` | Bruno sieht Annas Bestellungen nicht |
+| Lagerbestand ändern ohne ADMIN | `InventoryControllerIntegrationTest.ohneAdminKeinSchreiben` | 403, Bestand unverändert |
+| Lagerbestand ändern ohne Rollen-Kopfzeile | `InventoryControllerIntegrationTest.ohneKopfzeileKeinSchreiben` | 403 |
+| Ähnlich aussehende Rolle | `InventoryControllerIntegrationTest.aehnlicheRolleGenuegtNicht`, `RollenTest.verwechseltKeineAehnlichenRollen` | `ADMINISTRATOR` gilt nicht als `ADMIN` |
+| Lesen bleibt offen | `InventoryControllerIntegrationTest.lesenBleibtOffen` | 200 ohne Rollen |
+
+**Warum der `inventory-service` nochmals prüft, obwohl das Gateway es schon
+tut.** Das ist eine bewusste Ausnahme von unserer Regel «geprüft wird nur am
+Gateway», und sie gilt nur für den einen Endpunkt, der den Lagerbestand
+verändert. Der Gedanke ist ein zweites Schloss: Wäre die Routing-Regel im
+Gateway einmal falsch oder würde der Service-Port versehentlich
+veröffentlicht, bliebe der Bestand trotzdem geschützt. Für die lesenden
+Endpunkte verzichten wir darauf — dort kann nichts kaputtgehen.
+
+Nachgewiesen am laufenden System, am Gateway vorbei direkt im Docker-Netz:
+
+| Aufruf an `inventory-service:8084` | Erwartung | Gemessen |
+|---|---|---|
+| `PUT /inventory/1` ohne Rollen-Kopfzeile | 403 | 403 |
+| `PUT /inventory/1` mit `X-User-Roles: CUSTOMER` | 403 | 403 |
+| `PUT /inventory/1` mit `X-User-Roles: ADMIN` | 200 | 200 |
 
 ### Prüfung am laufenden System
 
@@ -441,6 +480,44 @@ jetzt, welche der drei Methoden die sicherheitsrelevante ist.
 Beide echten Fehler wurden vollständig entfernt, danach wieder 45 Tests im
 Gateway grün.
 
+### Zwei Gegenproben in den Services
+
+**Fehler 1 — Rollen als Teilzeichenkette gesucht.** In
+`Rollen.enthaeltAdmin()` wurde `aus(kopfzeile).contains(ADMIN)` durch
+`kopfzeile.contains(ADMIN)` ersetzt. Damit gälte auch `ADMINISTRATOR` als
+`ADMIN`.
+
+**Ergebnis: BUILD FAILURE**, 2 Tests rot:
+
+```
+RollenTest.verwechseltKeineAehnlichenRollen
+InventoryControllerIntegrationTest.aehnlicheRolleGenuegtNicht
+  Status expected:<403> but was:<200>
+```
+
+Ein lehrreicher Fehler: Er sieht beim Lesen völlig harmlos aus und fällt
+nur auf, wenn man gezielt eine ähnlich aussehende Rolle ausprobiert.
+
+**Fehler 2 — Identitätsprüfung ausgehebelt.** In
+`OrderService.pruefeIdentitaet()` wurde die Prüfung entfernt, sodass eine
+leere `X-User-Id` durchgereicht wird.
+
+**Ergebnis: BUILD FAILURE**, 2 Tests rot — und zwar mit 503 statt 400:
+
+```
+OrderControllerIntegrationTest.leereKopfzeileLegtNichtsAn
+OrderControllerIntegrationTest.nurLeerzeichenZaehltNicht
+  Status expected:<400> but was:<503>
+```
+
+Der Statuscode verrät die Folge: Ohne Prüfung geht der Aufruf mit leerem
+Namen an den `cart-service`, läuft dort ins Leere und öffnet nach zwei
+Versuchen den Circuit Breaker. Ein Fehler im eigenen Aufruf zieht dann den
+Partner-Service in Mitleidenschaft.
+
+Beide Fehler wurden vollständig entfernt, danach wieder 54 beziehungsweise
+43 Tests grün.
+
 ## Abdeckungsbericht mit JaCoCo
 
 Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
@@ -456,8 +533,8 @@ Stand 29.12.2026, Abdeckung der Instruktionen:
 |---|---|---|
 | `cart-service` | 99 % | 511 / 516 |
 | `api-gateway` | 97 % | 776 / 799 |
-| `order-service` | 95 % | 641 / 673 |
-| `inventory-service` | 91 % | 663 / 721 |
+| `order-service` | 95 % | 664 / 696 |
+| `inventory-service` | 92 % | 714 / 773 |
 | `product-service` | 82 % | 344 / 416 |
 | `eureka-server` | 37 % | 3 / 8 |
 
