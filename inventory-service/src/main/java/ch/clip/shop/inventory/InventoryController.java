@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -56,13 +57,24 @@ public class InventoryController {
 
     @PutMapping("/{productId}")
     @Operation(summary = "Verfügbaren Bestand setzen",
-            description = "Ab Woche 15 nur noch für die Rolle ADMIN.")
+            description = "Nur für die Rolle ADMIN. Die Rollen kommen in der "
+                    + "Kopfzeile X-User-Roles, die das Gateway nach der Prüfung "
+                    + "des Tokens setzt.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Bestand gesetzt"),
-            @ApiResponse(responseCode = "400", description = "Menge negativ")
+            @ApiResponse(responseCode = "400", description = "Menge negativ"),
+            @ApiResponse(responseCode = "403", description = "Rolle ADMIN fehlt")
     })
     public StockResponse setzen(@PathVariable Long productId,
+                                @RequestHeader(value = Rollen.KOPFZEILE, required = false)
+                                String rollen,
                                 @RequestBody StockRequest anfrage) {
+        // Zweites Schloss. Das Gateway lässt diesen Aufruf ohnehin nur für
+        // ADMIN durch — aber der Bestand ist das Einzige hier, was sich
+        // verändern lässt, und ein falsch konfiguriertes Routing soll ihn
+        // nicht freigeben.
+        Rollen.verlangeAdmin(rollen);
+
         int menge = anfrage.available() == null ? -1 : anfrage.available();
         return StockResponse.von(service.setzeBestand(productId, menge));
     }

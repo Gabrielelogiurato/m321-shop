@@ -20,4 +20,14 @@ public class InventoryExceptionHandler {
         return ResponseEntity.badRequest()
                 .body(ApiError.von(400, "Bad Request", fehler.getMessage()));
     }
+
+    /**
+     * 403, nicht 401: Wer hier ankommt, ist am Gateway bereits angemeldet —
+     * ihm fehlt nur die Rolle.
+     */
+    @ExceptionHandler(NurFuerAdminException.class)
+    public ResponseEntity<ApiError> nurFuerAdmin(NurFuerAdminException fehler) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiError.von(403, "Forbidden", fehler.getMessage()));
+    }
 }
