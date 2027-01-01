@@ -47,7 +47,8 @@ async function anfrage(pfad, optionen = {}) {
 
   const antwort = await fetch(pfad, { ...optionen, headers: kopfzeilen });
 
-  if (antwort.status === 401) {
+  // Ohne Token ist 401 ein falsches Login; dann gilt die Meldung des Gateways.
+  if (antwort.status === 401 && zugang) {
     // Token abgelaufen oder ungültig. Abmelden statt eine kaputte Seite
     // zeigen — nach einer Stunde läuft das Token ab.
     zugangLoeschen();

@@ -68,6 +68,10 @@ export default function App() {
       await ladeEigenes();
     } catch (problem) {
       setFehler(problem.message);
+      // Ist das Token abgelaufen, hat api.js es bereits gelöscht.
+      if (!gespeicherterZugang()) {
+        setZugang(null);
+      }
     }
   }
 
