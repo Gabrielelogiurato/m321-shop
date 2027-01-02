@@ -35,4 +35,12 @@ scrape_configs:
     static_configs:
       - targets: ["cart-service:8082"]
 
-  # order-service und inventory-service traegt Wellington ein.
+  - job_name: order-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["order-service:8083"]
+
+  - job_name: inventory-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["inventory-service:8084"]
