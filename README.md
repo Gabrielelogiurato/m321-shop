@@ -80,6 +80,7 @@ Nach rund einer Minute sind alle Services bei Eureka angemeldet.
 
 | Adresse | Was |
 |---|---|
+| <http://localhost:3000> | Frontend: anmelden, Warenkorb, bestellen |
 | <http://localhost:8080> | API-Gateway, einziger Einstieg von aussen |
 | <http://localhost:8761> | Eureka-Oberfläche: welche Services laufen |
 | <http://localhost:8080/swagger-ui.html> | Swagger des Gateways |
@@ -150,7 +151,21 @@ Containern starten.
 Der Abdeckungsbericht entsteht bei jedem `verify` und liegt pro Service unter
 `<service>/target/site/jacoco/index.html`.
 
-Der End-to-End-Test gegen die laufende Anwendung kommt in Woche 16 dazu.
+### End-to-End-Test
+
+Er braucht die laufende Anwendung und wird beim normalen Lauf übersprungen.
+Ausdrücklich gestartet wird er so:
+
+```bash
+docker compose up -d --build
+./mvnw -pl e2e-tests test -DskipE2E=false
+```
+
+Der Test wartet selbst, bis das Gateway alle Services kennt — das dauert nach
+dem Start rund eine Minute.
+
+Läuft das Gateway lokal auf einem anderen Port als 8080, kommt die Adresse
+mit dazu, zum Beispiel `-De2e.gateway=http://localhost:8090`.
 
 ## Monitoring
 

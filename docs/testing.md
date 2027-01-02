@@ -22,7 +22,7 @@ nicht, ob der Test überhaupt etwas prüft.
 | Integration | Controller, Service, Repository und eine echte Datenbank zusammen | `@SpringBootTest`, MockMvc, Testcontainers | mindestens einer pro Service |
 | Fehlerfall | Der Fallback greift, wenn der Partner-Service ausfällt oder zu langsam ist | WireMock | einer pro Circuit Breaker |
 | Sicherheit | Geschützte Endpunkte mit gültigem, ungültigem, fehlendem und abgelaufenem Token | `@SpringBootTest` mit echtem Port, WireMock als Ersatz für die Services | `ProtectedRoutesIntegrationTest` |
-| End-to-End | Der ganze Bestelldurchlauf über das Gateway | REST Assured, Awaitility | einer für den Durchlauf unten — *kommt in Woche 16* |
+| End-to-End | Der ganze Bestelldurchlauf über das Gateway | REST Assured, Awaitility | `BestelldurchlaufE2ETest`, 7 Tests |
 
 Warum diese Aufteilung: Fachlogik wie die Warenkorbsumme lässt sich ohne
 Spring prüfen und läuft in Millisekunden. Alles, wo Serialisierung,
@@ -370,9 +370,18 @@ Befehl: `./mvnw clean verify`
 | `cart-service` | 31 | grün | 44,6 s |
 | `order-service` | 54 | grün | 11,1 s |
 | `inventory-service` | 43 | grün | 13,6 s |
+| `e2e-tests` | 7 | übersprungen | — |
 | **Total** | **200** | **BUILD SUCCESS** | |
 
-Neu sind 5 Tests im Gateway zum Monitoring.
+Neu sind 5 Tests im Gateway zum Monitoring. Das Modul `e2e-tests` wird beim
+normalen Lauf übersprungen, weil es die gestartete Anwendung braucht —
+sonst würde `./mvnw verify` ohne laufenden Stack fehlschlagen. Es wird
+ausdrücklich gestartet:
+
+```bash
+docker compose up -d
+./mvnw -pl e2e-tests test -DskipE2E=false
+```
 
 ### Test: Messwerte vom öffentlichen Port getrennt
 
@@ -413,6 +422,75 @@ Stack mit vierzehn Containern gestartet, danach geprüft:
 
 Die letzten beiden Zeilen sind der eigentliche Punkt: Die Messwerte sind nur
 aus dem internen Docker-Netz zu holen.
+
+## End-to-End-Test
+
+`BestelldurchlaufE2ETest` prüft den Durchlauf an der **laufenden** Anwendung:
+echte Services, echte Datenbanken, echtes Kafka. Alle Aufrufe gehen über das
+Gateway auf Port 8080, nie direkt an einen Service — genau so ruft auch das
+Frontend die Anwendung auf.
+
+### Die sieben Tests
+
+| Test | Was geprüft wird |
+|---|---|
+| `bestellungReserviertBestandImLager` | der ganze Durchlauf in sechs Schritten, siehe unten |
+| `ohneTokenKeinZugriff` | Warenkorb und Bestellungen 401, Katalog 200 |
+| `fremderWarenkorbIstVerboten` | Annas Token auf Brunos Warenkorb: 403 |
+| `gefaelschteIdentitaetWirdVerworfen` | Anna bestellt mit `X-User-Id: bruno` — die Bestellung gehört anna |
+| `leererWarenkorbErzeugtKeineBestellung` | 400 |
+| `bestandAendernNurAlsAdmin` | 403 als Kundin, 200 als Admin |
+| `zuGrosseMengeWirdAbgelehnt` | Bestellung entsteht, Reservierung `ABGELEHNT`, Bestand unverändert |
+
+### Der Hauptdurchlauf
+
+1. Anmelden als `anna`, Token holen
+2. Kabel mit Menge 2 in den Warenkorb
+3. Bestellen — Status `NEU`, Besitzerin `anna`
+4. Bestellung über `GET /orders/{id}` wieder lesen
+5. Warenkorb ist danach leer
+6. Reservierung prüfen und dass der verfügbare Bestand um genau 2 gesunken ist
+
+Schritt 6 läuft über Kafka und kommt verzögert an. Gewartet wird mit
+`await().atMost(Duration.ofSeconds(30))`, nicht mit `Thread.sleep`.
+
+### Zwei Dinge, die der Test beim Schreiben gelernt hat
+
+**Die Bereitschaftsprüfung muss jeden Service abdecken.** Im ersten Entwurf
+wartete sie nur auf `/products`. Vier von sieben Tests scheiterten daraufhin
+am `cart-service`, der noch nicht bereit war — mit 500 und
+`Unable to find instance for cart-service`. Nach `docker compose up` dauert
+es rund eine Minute, bis das Gateway alle Services kennt. Jetzt wartet der
+Test auf `/products`, `/carts`, `/orders` und `/inventory`.
+
+**Ein End-to-End-Test läuft nicht auf der grünen Wiese.** Der Test
+`zuGrosseMengeWirdAbgelehnt` erwartete zuerst `reserved == 0`. Das stimmte
+nur beim allerersten Lauf: Reservierungen aus früheren Durchläufen bleiben
+im Lager stehen, und `PUT /inventory/{id}` setzt nur den verfügbaren
+Bestand. Jetzt misst der Test den Vorzustand und prüft, dass er sich nicht
+verändert hat.
+
+Zur Kontrolle zweimal hintereinander auf demselben Stack ausgeführt: beide
+Male 7 Tests grün.
+
+### Gegenprobe am End-to-End-Test
+
+**Eingebauter Fehler:** In `OrderService.create()` wurde `warenkorb.clear(userId)`
+entfernt — der Warenkorb bleibt nach der Bestellung gefüllt.
+
+Dann neu gebaut, der `order-service`-Container ausgetauscht und der Test
+gegen die laufende Anwendung gestartet.
+
+**Ergebnis: BUILD FAILURE**, 2 von 7 Tests rot:
+
+```
+BestelldurchlaufE2ETest.bestellungReserviertBestandImLager
+  (Schritt 5: Warenkorb ist danach leer)
+BestelldurchlaufE2ETest.zuGrosseMengeWirdAbgelehnt
+```
+
+Das ist der Beleg, dass der Test wirklich die ganze Kette prüft und nicht
+nur ein paar Statuscodes. Fehler zurückgenommen, danach wieder 7 grün.
 
 ## Gegenprobe mit absichtlichem Fehler
 
@@ -593,6 +671,30 @@ Messwerte kommen auch an. Nur eben für alle sichtbar.
 
 Zurückgenommen, danach wieder 50 Tests im Gateway grün.
 
+### Prüfung des Monitorings mit Wellingtons Services
+
+Nach dem Nachtragen der beiden Prometheus-Ziele am laufenden System geprüft:
+
+| Ziel | Zustand |
+|---|---|
+| `api-gateway`, `eureka-server`, `product-service`, `cart-service` | `up` |
+| **`order-service`, `inventory-service`** | **`up`** |
+| `prometheus` | `up` |
+
+Dazu der Circuit Breaker im Bild: `docker compose stop product-service`,
+danach sechs Versuche, etwas in den Warenkorb zu legen — alle 503. Direkt
+aus den Messwerten des `cart-service` gelesen:
+
+```
+resilience4j_circuitbreaker_state{application="cart-service",
+  name="product-service-cb",state="open"} 1.0
+```
+
+Genau das zeigt das Dashboard-Panel «Zustand des Circuit Breakers». Ein
+Hinweis für die Vorführung: Die Wartezeit beträgt nur 10 Sekunden, danach
+schliesst sich der Kreis von selbst wieder. Wer zu lange wartet, sieht
+nichts mehr.
+
 ## Abdeckungsbericht mit JaCoCo
 
 Der Bericht entsteht bei jedem `./mvnw verify` und liegt pro Service unter
@@ -640,6 +742,7 @@ Wir arbeiten mit Claude Code als Agent. Entstanden ist damit in Woche 14:
 | `JwtService` | Test zuerst geschrieben, roter Lauf belegt (11 Tests: 11 Errors), danach umgesetzt. Die Clock kommt von aussen, damit sich ein abgelaufenes Token prüfen lässt |
 | Security-Konfiguration und Filter | 34 Integrationstests zu den geschützten Endpunkten, dazu zwei Gegenproben mit absichtlichen Fehlern und eine Prüfung am laufenden System |
 | Monitoring mit Actuator, Prometheus und Grafana | 5 Integrationstests zur Trennung der Ports, dazu eine Gegenprobe und eine Prüfung am laufenden System: alle Prometheus-Ziele oben, alle sechs Dashboard-Abfragen liefern Werte |
+| End-to-End-Test | 7 Tests gegen die laufende Anwendung, zweimal hintereinander ausgeführt. Gegenprobe: Warenkorb nach der Bestellung nicht geleert — 2 Tests rot |
 | Docker Compose und Dockerfiles | Stack gestartet, alle zwölf Container oben, Durchstich über das Gateway von Hand geprüft |
 
 Zwei Dinge sind dabei zuerst schiefgegangen, beide erst beim Starten sichtbar:
@@ -697,17 +800,28 @@ Containern starten. Bei Colima zusätzlich:
 export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock" && export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
 
-Der End-to-End-Test braucht die laufende Anwendung und bekommt in Woche 16
-einen eigenen Befehl.
+Der End-to-End-Test braucht die laufende Anwendung und wird deshalb beim
+normalen Lauf übersprungen. Gestartet wird er ausdrücklich:
+
+```bash
+cp .env.example .env
+./mvnw clean package -DskipTests
+docker compose up -d --build
+./mvnw -pl e2e-tests test -DskipE2E=false
+```
+
+Nach `docker compose up` dauert es rund eine Minute, bis das Gateway alle
+Services kennt. Der Test wartet selbst darauf, man muss also nicht von Hand
+zählen.
 
 ## Offene Punkte
-
-- End-to-End-Test für den Bestelldurchlauf (Woche 16). Der Testfall und die
-  Zahlen stehen oben; es fehlt nur noch das Modul `e2e-tests`. Er muss sich
-  jetzt zuerst anmelden
 - Ein eigener Test für den Fallback des Circuit Breakers im `order-service`
   (`CartGateway`). Das Muster ist dasselbe wie in
   `ProductCatalogCircuitBreakerTest`; der Fall ist bisher nur über Mocks in
   `OrderServiceTest` abgedeckt
 - `Stock.gibFrei` wird von keinem Ablauf aufgerufen: Eine stornierte
   Bestellung gibt den reservierten Bestand noch nicht frei
+- Das Frontend hat keine automatischen Tests. Die Anmeldung wurde von Hand
+  über Port 3000 geprüft. Ein Playwright-Test wäre der nächste Schritt —
+  gerade weil dort schon ein Fehler gesteckt hat, den erst das Ausprobieren
+  im Browser gezeigt hat (`/auth` fehlte im nginx-Proxy)

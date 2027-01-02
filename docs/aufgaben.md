@@ -55,12 +55,12 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 | Status | Aufgabe | Wer |
 |---|---|---|
 | [x] | Actuator in Gabrieles Services | Gabriele |
-| [ ] | Actuator in Wellingtons Services | Wellington |
+| [x] | Actuator in Wellingtons Services | Wellington |
 | [x] | Prometheus | Gabriele |
 | [x] | Grafana | Gabriele |
-| [ ] | End-to-End-Test für den Bestelldurchlauf | Wellington |
+| [x] | End-to-End-Test für den Bestelldurchlauf | Wellington |
 | [ ] | Alle Tests grün, auch offline geprüft | beide |
-| [ ] | JaCoCo-Abdeckung in `docs/testing.md` nachtragen | beide |
+| [x] | JaCoCo-Abdeckung in `docs/testing.md` nachtragen | beide |
 | [ ] | Startanleitung und Dokumentation final prüfen | beide |
 
 ## Abgabe
