@@ -76,3 +76,28 @@ springdoc:
 logging:
   level:
     org.springframework.cloud.gateway: INFO
+
+management:
+  server:
+    # Eigener Port fuer die Messwerte, und dieser Port wird in
+    # docker-compose.yml NICHT veroeffentlicht. Dadurch sind Zustand und
+    # Messwerte nur im internen Netz erreichbar, obwohl das Gateway selbst
+    # von aussen offen ist.
+    port: 8090
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        # Ausdruecklich eingeschaltet. Ohne diese Zeile wertet Spring Boot
+        # management.defaults.metrics.export.enabled als false und der
+        # Endpunkt /actuator/prometheus entsteht gar nicht erst.
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}

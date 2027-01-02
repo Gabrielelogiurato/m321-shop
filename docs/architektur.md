@@ -2,7 +2,7 @@
 
 Modul 321, Aufgabe 12. Autoren: Gabriele Logiurato, Wellington Dias Santos.
 
-Stand: Woche 15, 29.12.2026.
+Stand: Woche 16, 01.01.2027.
 
 ## Projektdefinition
 
@@ -262,6 +262,89 @@ jede angemeldete Person mit `GET /carts/bruno` einen fremden Warenkorb lesen.
 unverschlüsselt. In einem echten Shop kämen TLS zwischen den Services dazu
 und ein Zahlungsdienstleister, der Kartendaten nie bis zu unseren Services
 durchlässt. Für diese Schularbeit endet die Sicherheitsgrenze am Gateway.
+
+## Monitoring
+
+Drei Fragen soll das Monitoring beantworten: Läuft alles? Wie schnell
+antwortet es? Und wenn etwas kaputt ist — was genau?
+
+### Wie die Messwerte entstehen
+
+Jeder Service bringt **Actuator** mit und veröffentlicht drei Endpunkte:
+
+| Endpunkt | Wofür |
+|---|---|
+| `/actuator/health` | Läuft der Dienst, und sind seine Datenbank und Kafka erreichbar? |
+| `/actuator/info` | Name und Version |
+| `/actuator/prometheus` | alle Messwerte im Format, das Prometheus versteht |
+
+Mehr wird bewusst nicht freigegeben. `/actuator/env` und `/actuator/beans`
+würden die ganze Konfiguration und alle Bohnen offenlegen.
+
+**Prometheus** holt die Werte alle 15 Sekunden selbst ab (pull). Die Services
+senden nichts von sich aus — dadurch steht die Liste der Ziele an einem Ort
+und nicht in jedem Service eine Adresse.
+
+**Grafana** liest aus Prometheus und zeigt das Dashboard. Datenquelle und
+Dashboard sind als Dateien unter `monitoring/` abgelegt und werden beim Start
+eingelesen. Nichts davon wird von Hand angeklickt, und nach einem frischen
+Start ist alles sofort wieder da.
+
+```mermaid
+flowchart LR
+    subgraph Services
+        G["api-gateway<br/>Port 8090"]
+        E["eureka-server"]
+        P["product-service"]
+        C["cart-service"]
+        O["order-service"]
+        I["inventory-service"]
+    end
+
+    PR["Prometheus<br/>Port 9090"]
+    GR["Grafana<br/>Port 3001"]
+
+    PR -->|holt /actuator/prometheus| G
+    PR --> E
+    PR --> P
+    PR --> C
+    PR --> O
+    PR --> I
+    GR -->|fragt ab| PR
+```
+
+### Warum das Gateway einen eigenen Management-Port hat
+
+Das Gateway ist der **einzige** Dienst, der von aussen erreichbar ist. Liefen
+seine Messwerte auf Port 8080, wären sie im Internet lesbar. Sie verraten
+zwar keine Geschäftsdaten, aber durchaus, welche Pfade es gibt und wie oft
+sie aufgerufen werden.
+
+Deshalb läuft der Actuator des Gateways auf Port **8090**, und dieser Port
+wird in `docker-compose.yml` nicht veröffentlicht. Prometheus erreicht ihn
+aus dem internen Docker-Netz, von aussen kommt niemand hin.
+
+Dafür gibt es in `SecurityConfig` eine zweite, vorgelagerte Filterkette nur
+für die Actuator-Endpunkte. Ein blosses `permitAll` in der Hauptkette hätte
+die Messwerte auch über 8080 freigegeben.
+
+Die übrigen Services brauchen das nicht: Sie veröffentlichen ohnehin keinen
+Port nach aussen.
+
+### Was das Dashboard zeigt
+
+| Panel | Frage |
+|---|---|
+| Erreichbare Services | Läuft jeder Dienst? |
+| Anfragen pro Sekunde | Wie viel Verkehr, und wohin? |
+| Antwortzeit, 95. Perzentil | Ist etwas langsam geworden? |
+| Fehlerhafte Antworten | Häufen sich 4xx oder 5xx? |
+| Belegter Heap-Speicher | Läuft ein Dienst voll? |
+| Zustand des Circuit Breakers | Ist ein Partner-Service ausgefallen? |
+
+Das letzte Panel ist das interessanteste: Springt der Kreis von `closed` auf
+`open`, sieht man im selben Bild auch, welcher Service gerade keine Antwort
+mehr gibt.
 
 ## Wichtige Entscheide
 

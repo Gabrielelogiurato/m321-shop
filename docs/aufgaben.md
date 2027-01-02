@@ -1,6 +1,6 @@
 # Aufgabenliste
 
-Modul 321, Aufgabe 12. Stand: Woche 15, 29.12.2026.
+Modul 321, Aufgabe 12. Stand: Woche 16, 01.01.2027.
 
 Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 
@@ -54,9 +54,10 @@ Wer eine Aufgabe anfängt, trägt sich ein; wer sie abschliesst, hakt sie ab.
 
 | Status | Aufgabe | Wer |
 |---|---|---|
-| [ ] | Actuator in allen Services | beide |
-| [ ] | Prometheus | offen |
-| [ ] | Grafana | offen |
+| [x] | Actuator in Gabrieles Services | Gabriele |
+| [ ] | Actuator in Wellingtons Services | Wellington |
+| [x] | Prometheus | Gabriele |
+| [x] | Grafana | Gabriele |
 | [ ] | End-to-End-Test für den Bestelldurchlauf | Wellington |
 | [ ] | Alle Tests grün, auch offline geprüft | beide |
 | [ ] | JaCoCo-Abdeckung in `docs/testing.md` nachtragen | beide |

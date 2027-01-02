@@ -192,8 +192,42 @@ services:
     depends_on:
       - api-gateway
 
+  # --- Monitoring ---
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: shop-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=24h
+
+  grafana:
+    image: grafana/grafana:11.5.1
+    container_name: shop-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      # Nur fuer die lokale Vorfuehrung. Kommt aus .env, siehe .env.example.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?GRAFANA_PASSWORD fehlt - siehe .env.example}
+      # Keine Anmeldung fuer Gaeste, aber auch keine Telemetrie nach aussen.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   product-db-data:
   cart-db-data:
   order-db-data:
   inventory-db-data:
+  prometheus-data:
+  grafana-data:

@@ -10,15 +10,16 @@ im Katalog, legt Produkte in den Warenkorb und bestellt. Die Bestellung löst
 
 ## Stand
 
-Woche 15: Die Architektur steht, die Datenbanken laufen, Swagger ist da,
-jeder Service hat Tests, und das Gateway prüft die Anmeldung.
+Woche 16: Die Architektur steht, die Datenbanken laufen, Swagger ist da,
+jeder Service hat Tests, das Gateway prüft die Anmeldung, und Prometheus und
+Grafana zeigen, was im System los ist.
 
 | Woche | Was dazukommt | Stand |
 |---|---|---|
 | 13 | Projektdefinition, Architekturskizze, Bestelldurchlauf als Testfall | fertig |
 | 14 | Services, Datenbanken, Swagger, erste Tests | fertig |
 | 15 | Authentisierung am Gateway, geschützte Endpunkte | fertig |
-| 16 | Monitoring, End-to-End-Test, alles grün | offen |
+| 16 | Monitoring, End-to-End-Test, alles grün | teilweise |
 
 ## Aufbau
 
@@ -31,6 +32,8 @@ jeder Service hat Tests, und das Gateway prüft die Anmeldung.
 | `order-service` | 8083 | Bestellungen, Kafka-Producer | PostgreSQL |
 | `inventory-service` | 8084 | Lagerbestand, Kafka-Consumer | PostgreSQL |
 | `frontend` | 3000 | Oberfläche | — |
+| `prometheus` | 9090 | sammelt die Messwerte | — |
+| `grafana` | 3001 | zeigt das Dashboard | — |
 
 Die Begründung der Architektur und der Datenbankwahl steht in
 [docs/architektur.md](docs/architektur.md).
@@ -80,6 +83,8 @@ Nach rund einer Minute sind alle Services bei Eureka angemeldet.
 | <http://localhost:8080> | API-Gateway, einziger Einstieg von aussen |
 | <http://localhost:8761> | Eureka-Oberfläche: welche Services laufen |
 | <http://localhost:8080/swagger-ui.html> | Swagger des Gateways |
+| <http://localhost:3001> | Grafana-Dashboard (Benutzer `admin`, Passwort aus der `.env`) |
+| <http://localhost:9090/targets> | Prometheus: welche Services werden abgeholt |
 
 Die Services und alle Datenbanken sind bewusst **nicht** nach aussen
 veröffentlicht. Sie sind nur im internen Docker-Netz erreichbar.
@@ -146,6 +151,31 @@ Der Abdeckungsbericht entsteht bei jedem `verify` und liegt pro Service unter
 `<service>/target/site/jacoco/index.html`.
 
 Der End-to-End-Test gegen die laufende Anwendung kommt in Woche 16 dazu.
+
+## Monitoring
+
+Jeder Service liefert seinen Zustand und seine Messwerte über Actuator.
+Prometheus holt sie alle 15 Sekunden ab, Grafana zeigt sie.
+
+Das Dashboard «Shop» ist nach dem Start sofort da — Datenquelle und
+Dashboard liegen als Dateien unter `monitoring/` und werden beim Start
+eingelesen.
+
+| Panel | Frage |
+|---|---|
+| Erreichbare Services | Läuft jeder Dienst? |
+| Anfragen pro Sekunde | Wie viel Verkehr, und wohin? |
+| Antwortzeit, 95. Perzentil | Ist etwas langsam geworden? |
+| Fehlerhafte Antworten | Häufen sich 4xx oder 5xx? |
+| Belegter Heap-Speicher | Läuft ein Dienst voll? |
+| Zustand des Circuit Breakers | Ist ein Partner-Service ausgefallen? |
+
+Zum Ausprobieren: `docker compose stop product-service`, dann im Dashboard
+zusehen, wie der Circuit Breaker von `closed` auf `open` springt.
+
+Die Messwerte des Gateways laufen auf Port 8090, der **nicht** nach aussen
+veröffentlicht ist. Von aussen sind sie nicht erreichbar, Prometheus holt sie
+aus dem internen Netz.
 
 ## Dokumentation
 
